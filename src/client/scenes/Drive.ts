@@ -18,15 +18,16 @@ import { Confetti, Crew, Sparks, Straps } from './fx';
 const CAM = {
   /** Below this speed the camera closes in, the background dims, screech and clock come up. */
   closeKmh: 15,
-  /** Zoom on top of the whole-number pixel scale: 1 at speed (never less), 2 close, 3 photo. */
+  /** Zoom on top of the pixel scale: 1 at speed (never less), 2 close, photo finish after. */
   closeZoom: 2,
-  photoZoom: 3,
+  /** Snap 1x → 2x below closeKmh (no fractional in-between zoom, so no shimmer). */
+  snapClose: true,
+  photoZoomPortrait: 3,
+  photoZoomLandscape: 2,
   /** At speed the camera centres the lead car; wider views also look ahead by this share. */
   lookAhead: 0.35,
-  y1: 186,
-  y2: 194,
-  /** CSS px covered by the HTML lever in landscape (it sits below the scene on portrait). */
-  leverPx: 92,
+  /** The platform edge sits this far down the screen (0 = top, 1 = bottom). */
+  platformAt: 0.57,
   dimMax: 0.3,
   overrunShake: 0.012,
 };
@@ -241,8 +242,10 @@ export class Drive extends Scene {
     const x1 = this.mToX(st.markM + RUNAWAY_PAST_MARK_M + 80);
     const w = x1 - x0;
 
-    this.add.rectangle(x0, -1000, w, 1000, FILL[t].skyTop).setOrigin(0, 0);
-    this.add.tileSprite(x0, 0, w, L.skyH, themedKey(THEMED.sky, t)).setOrigin(0, 0);
+    this.add.rectangle(x0, -L.skyTop - 1000, w, 1000, FILL[t].skyTop).setOrigin(0, 0);
+    this.add
+      .tileSprite(x0, -L.skyTop, w, L.skyTop + L.skyH, themedKey(THEMED.sky, t))
+      .setOrigin(0, 0);
     this.add.tileSprite(x0, L.trackbedY, w, 36, themedKey(THEMED.trackbed, t)).setOrigin(0, 0);
 
     const nearH = L.bottomY - L.nearY;
@@ -250,11 +253,18 @@ export class Drive extends Scene {
       .tileSprite(x0, L.nearY, w, nearH, themedKey(THEMED.ground, t))
       .setOrigin(0, 0)
       .setDepth(1);
-    this.add.rectangle(x0, L.bottomY, w, 1000, FILL[t].ground).setOrigin(0, 0).setDepth(1);
+    this.add
+      .tileSprite(x0, L.bottomY, w, L.deepH, themedKey(THEMED.deep, t))
+      .setOrigin(0, 0)
+      .setDepth(1);
+    this.add
+      .rectangle(x0, L.bottomY + L.deepH, w, 1000, FILL[t].ground)
+      .setOrigin(0, 0)
+      .setDepth(1);
 
     // Tension dim: over sky and track, under the train and platform.
     this.dim = this.add
-      .rectangle(x0, -1000, w, 1000 + L.bottomY, FX.dim, 1)
+      .rectangle(x0, -L.skyTop - 1000, w, 1000 + L.skyTop + L.bottomY, FX.dim, 1)
       .setOrigin(0, 0)
       .setDepth(1.5)
       .setAlpha(0);
@@ -292,11 +302,6 @@ export class Drive extends Scene {
     this.straps = new Straps(this, cars, this.train);
   }
 
-  /** Art px of the view hidden behind the lever (landscape only). */
-  private occludedArt(): number {
-    return this.layout.portrait ? 0 : CAM.leverPx / this.layout.k;
-  }
-
   private placeCamera(dtS: number): void {
     const cam = this.cameras.main;
     cam.setSize(this.scale.width, this.scale.height);
@@ -305,15 +310,17 @@ export class Drive extends Scene {
     const settled = this.phase === 'payoff' || this.phase === 'result' || this.phase === 'run';
 
     if (!settled) {
-      // Never below the base pixel scale; smoothly close in below 15 km/h.
-      const target = 1 + (CAM.closeZoom - 1) * this.tension;
-      this.zoom += (target - this.zoom) * Math.min(1, dtS * 5);
+      // Never below the base pixel scale; close in below 15 km/h (snapped, or eased).
+      const close = this.s.stopped || speedKmh(this.s) < CAM.closeKmh;
+      const target = close ? CAM.closeZoom : 1;
+      if (CAM.snapClose) this.zoom = target;
+      else this.zoom += (target - this.zoom) * Math.min(1, dtS * 5);
     }
     cam.setZoom(this.zoom);
 
-    const occ = this.occludedArt() / this.zoom;
-    const visW = this.scale.width / this.zoom - occ;
-    const k = settled ? 0 : 1 - this.tension;
+    const visW = this.scale.width / this.zoom;
+    const visH = this.scale.height / this.zoom;
+    const k = settled ? 0 : this.zoom > 1.01 ? 0 : 1;
     // At speed: the lead car centred, wider views look ahead too.
     const leadCentre = doorX - LAYOUT.judgedDoorX + LAYOUT.carW / 2;
     const far = leadCentre + Math.max(0, visW - LAYOUT.carW * 1.2) * CAM.lookAhead;
@@ -321,8 +328,9 @@ export class Drive extends Scene {
     const gap = Math.max(-visW * 0.3, Math.min(visW * 0.3, markX - doorX));
     const close = doorX + gap / 2;
     const cx = close + (far - close) * k;
-    const cy = CAM.y2 + (CAM.y1 - CAM.y2) * k - (settled ? 4 : 0);
-    cam.centerOn(Math.round(cx + occ / 2), Math.round(cy));
+    // Platform edge at ~57% of the screen height.
+    const cy = LAYOUT.nearY + (0.5 - CAM.platformAt) * visH;
+    cam.centerOn(Math.round(cx), Math.round(cy));
   }
 
   /** Judged-door x in art pixels, interpolated between sim ticks for smooth motion. */
@@ -409,6 +417,7 @@ export class Drive extends Scene {
       speedKmh: kmh,
       guide: guideLine,
       guideAlpha: gAlpha,
+      toMarkM: this.stop.markM - this.s.posM > GUIDE.goneM ? this.stop.markM - this.s.posM : null,
       dueInS: this.stop.timetableS - (this.s.stopTimeS ?? this.s.tick * DT),
       slipping: live && this.s.slipping,
     });
@@ -501,13 +510,14 @@ export class Drive extends Scene {
 
     this.time.delayedCall(320, () => {
       // Snap-zoom onto the door and the mark, then the cm offset ticks up.
+      const photo = this.layout.portrait ? CAM.photoZoomPortrait : CAM.photoZoomLandscape;
       this.tweens.addCounter({
         from: this.zoom,
-        to: CAM.photoZoom,
+        to: photo,
         duration: 160,
         ease: 'Cubic.easeOut',
         onUpdate: (tw) => {
-          this.zoom = tw.getValue() ?? CAM.photoZoom;
+          this.zoom = tw.getValue() ?? photo;
         },
         onComplete: () => this.tickOffset(sc.offsetCm, reveal),
       });

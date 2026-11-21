@@ -9,9 +9,10 @@ Vertical layout matches gen.compose (base canvas y):
   178..213  track bed behind the train (train sprite top at y 170)
   196..269  near side: platform (top 196, tactile strip, front face, near rails) or plain ground
 """
+import json, os
 from PIL import Image, ImageDraw
 import gen
-from gen import C, W, OUT, shade, mix
+from gen import C, W, OUT, hx, shade, mix
 
 TILE = 48           # horizontal repeat of every ground tile
 NEAR_Y = 196        # top of the near-side strip (platform top edge)
@@ -25,26 +26,35 @@ def theme_col(theme):
     return col
 
 
+SKY_TOP = 240     # the sky texture starts this far above canvas y 0 (tall portrait views)
+TOKENS = json.load(open(os.path.join(gen.ROOT, 'art', 'tokens.json')))
+
+
+def token(name, theme):
+    for t in TOKENS['color']['tokens']:
+        if t['name'] == name:
+            v = t['value']
+            return hx(v[theme] if isinstance(v, dict) else v)
+    raise KeyError(name)
+
+
 def sky(theme):
-    bands = {'day': ['sky-300', 'sky-200', 'sky-100']}.get(theme)
-    if bands:
-        cols = [C[b] for b in bands]
-    else:
-        from gen import hx
-        cols = [hx(h) for h in {'rain': ['#7d8796', '#959eab', '#adb4be'],
-                                'night': ['#141a33', '#1f2a4a', '#2e3b63']}[theme]]
-    im = Image.new('RGBA', (W, BED_Y), cols[2]); d = ImageDraw.Draw(im)
-    edges = [0, 50, 100, BED_Y]
+    """Four flat bands with dithered seams, from canvas y -240 down to the horizon at y 178."""
+    names = ['sky-400', 'sky-300', 'sky-200', 'sky-100']
+    cols = [token(n, theme) for n in names]
+    edges = [-SKY_TOP, -110, 50, 100, BED_Y]  # canvas y; the lower three match gen.compose
+    im = Image.new('RGBA', (W, SKY_TOP + BED_Y), cols[-1]); d = ImageDraw.Draw(im)
     for i, c in enumerate(cols):
-        d.rectangle([0, edges[i], W, edges[i + 1]], fill=c)
+        y0, y1 = edges[i] + SKY_TOP, edges[i + 1] + SKY_TOP
+        d.rectangle([0, y0, W, y1], fill=c)
         if i:
             for x in range(0, W, 2):
-                d.point((x + (edges[i] % 2), edges[i]), fill=cols[i - 1])
+                d.point((x + (y0 % 2), y0), fill=cols[i - 1])
     if theme == 'night':
         import random
         rnd = random.Random(3)
-        for _ in range(40):
-            d.point((rnd.randrange(W), rnd.randrange(80)), fill=C['paper-100'])
+        for _ in range(90):
+            d.point((rnd.randrange(W), rnd.randrange(80 + SKY_TOP)), fill=C['paper-100'])
     return im
 
 
@@ -92,6 +102,34 @@ def ground(col):
         d.point((x, 22 + (i * 7) % 20), fill=shade(base, .8))
         d.point(((x + 2) % TILE, 26 + (i * 11) % 16), fill=shade(base, 1.1))
     near_rails(d, col, 45)
+    return im
+
+
+DEEP_H = 200   # below the near rails: canvas y 270..470, for tall portrait views
+
+
+def deep_ground(col):
+    """Below the near track: a second track, ballast, a retaining wall, then plain ground. 48 px repeat."""
+    im = Image.new('RGBA', (TILE, DEEP_H), col('concrete-500')); d = ImageDraw.Draw(im)
+    base = mix(col('concrete-500'), col('concrete-300'), .3)
+    d.rectangle([0, 4, TILE, 34], fill=base)
+    for i, x in enumerate(range(1, TILE, 5)):
+        d.point((x, 8 + (i * 7) % 24), fill=shade(base, .8))
+        d.point(((x + 2) % TILE, 10 + (i * 11) % 20), fill=shade(base, 1.1))
+    for x in range(0, TILE, 6):
+        d.rectangle([x, 12, x + 3, 14], fill=col('steel-500'))
+        d.rectangle([x, 26, x + 3, 28], fill=col('steel-500'))
+    d.rectangle([0, 16, TILE, 17], fill=col('steel-300'))
+    d.rectangle([0, 30, TILE, 31], fill=col('steel-300'))
+    # retaining wall
+    d.rectangle([0, 40, TILE, 70], fill=col('concrete-300'))
+    d.rectangle([0, 40, TILE, 41], fill=shade(col('concrete-300'), 1.08))
+    d.rectangle([0, 70, TILE, 72], fill=shade(col('concrete-500'), .85))
+    for x in range(0, TILE, 24):
+        d.rectangle([x, 42, x, 69], fill=col('concrete-500'))
+    # ground below, sparse speckle
+    for i, x in enumerate(range(3, TILE, 7)):
+        d.point((x, 80 + (i * 13) % 110), fill=shade(col('concrete-500'), .85))
     return im
 
 
@@ -144,6 +182,7 @@ if __name__ == '__main__':
         track_bed(col).save(f'{OUT}/trackbed-{t}.png')
         platform(col).save(f'{OUT}/platform-{t}.png')
         ground(col).save(f'{OUT}/ground-{t}.png')
+        deep_ground(col).save(f'{OUT}/deep-{t}.png')
         platform_end(col).save(f'{OUT}/platform-end-{t}.png')
     stop_mark(theme_col('day')).save(f'{OUT}/stop-mark.png')
     attendant_stand().save(f'{OUT}/attendant-stand.png')

@@ -10,25 +10,29 @@ import { loadProgress, saveProgress } from './storage';
 import { Hud } from './ui';
 
 /**
- * Pixel scaling: the game renders in art pixels and the canvas is scaled by a whole number.
- * Landscape: the scene fills the screen, view about 260 art px wide or more.
- * Portrait phones: a ~180–200 art px crop at 2x on top, the HUD below it.
+ * Pixel scaling: the game renders in art pixels and the canvas is scaled up with nearest-neighbour.
+ * The scene always fills the whole screen; the HUD floats over it.
+ * Landscape: a whole-number scale, view about 260 art px wide or more.
+ * Portrait phones: a ~246 art px wide view (the 160 px lead car ≈ 65% of the width). That needs a
+ * slightly non-integer scale on most phones, which is fine with nearest-neighbour; a whole number
+ * is used when one lands within 8%.
  */
 const LANDSCAPE_MIN_W = 260;
 const LANDSCAPE_MIN_H = 125;
-const PORTRAIT_CROP_W = 180;
-/** Share of the screen height the scene gets on portrait phones. */
-const PORTRAIT_SCENE = 0.46;
+const PORTRAIT_VIEW_W = 246;
 
 export type Layout = { k: number; artW: number; artH: number; portrait: boolean };
 
 export function computeLayout(w: number, h: number): Layout {
   const portrait = h > w;
+  let k: number;
   if (portrait) {
-    const k = Math.max(1, Math.floor(w / PORTRAIT_CROP_W));
-    return { k, artW: Math.floor(w / k), artH: Math.floor((h * PORTRAIT_SCENE) / k), portrait };
+    const exact = w / PORTRAIT_VIEW_W;
+    const whole = Math.round(exact);
+    k = whole >= 1 && Math.abs(whole - exact) / exact < 0.08 ? whole : exact;
+  } else {
+    k = Math.max(1, Math.floor(Math.min(w / LANDSCAPE_MIN_W, h / LANDSCAPE_MIN_H)));
   }
-  const k = Math.max(1, Math.floor(Math.min(w / LANDSCAPE_MIN_W, h / LANDSCAPE_MIN_H)));
   return { k, artW: Math.ceil(w / k), artH: Math.ceil(h / k), portrait };
 }
 
@@ -80,8 +84,7 @@ async function start(): Promise<void> {
   const apply = () => {
     layout = computeLayout(window.innerWidth, window.innerHeight);
     document.body.classList.toggle('portrait', layout.portrait);
-    app.style.setProperty('--scene-h', `${layout.artH * layout.k}px`);
-    container.style.height = `${layout.artH * layout.k}px`;
+    container.style.height = `${window.innerHeight}px`;
     game.scale.setZoom(layout.k);
     game.scale.resize(layout.artW, layout.artH);
     drive.setLayout(layout);

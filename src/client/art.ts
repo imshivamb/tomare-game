@@ -46,6 +46,7 @@ export const THEMED = {
   trackbed: 'trackbed',
   platform: 'platform',
   ground: 'ground',
+  deep: 'deep',
   platformEnd: 'platform-end',
 } as const;
 
@@ -61,9 +62,9 @@ export function assetUrl(file: string): string {
 
 /** Fills outside the generated tiles (above the sky bands, below the near rails). */
 export const FILL: Record<Theme, { skyTop: number; ground: number }> = {
-  day: { skyTop: themed('sky-300', 'day'), ground: themed('concrete-500', 'day') },
-  rain: { skyTop: themed('sky-300', 'rain'), ground: themed('concrete-500', 'rain') },
-  night: { skyTop: themed('sky-300', 'night'), ground: themed('concrete-500', 'night') },
+  day: { skyTop: themed('sky-400', 'day'), ground: themed('concrete-500', 'day') },
+  rain: { skyTop: themed('sky-400', 'rain'), ground: themed('concrete-500', 'rain') },
+  night: { skyTop: themed('sky-400', 'night'), ground: themed('concrete-500', 'night') },
 };
 
 /** Effect colours, all from tokens. */
@@ -87,7 +88,11 @@ export const FX = {
 export const LAYOUT = {
   /** Art pixels per metre: a 160 px car is a 20 m car. */
   pxPerM: 8,
+  /** The sky texture runs from y −skyTop to the horizon at y 178. */
+  skyTop: 240,
   skyH: 178,
+  /** Second track and wall below the near rails, y 270..470. */
+  deepH: 200,
   trackbedY: 178,
   trainY: 170,
   nearY: 196,

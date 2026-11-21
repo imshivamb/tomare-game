@@ -69,6 +69,7 @@ export const THEMED = {
   'concrete-100': { day: '#cfc8b8', rain: '#a9a8a6', night: '#5d5a5a' },
   'concrete-300': { day: '#aaa290', rain: '#8f8e8e', night: '#47454b' },
   'concrete-500': { day: '#857e6e', rain: '#706f72', night: '#34333b' },
+  'sky-400': { day: '#6ab2cf', rain: '#6b7482', night: '#0c1128' },
   'sky-300': { day: '#7fc3dc', rain: '#7d8796', night: '#141a33' },
   'sky-200': { day: '#a6d8e8', rain: '#959eab', night: '#1f2a4a' },
   'sky-100': { day: '#cfeaf2', rain: '#adb4be', night: '#2e3b63' },

@@ -52,77 +52,52 @@ button {
   display: none !important;
 }
 
-/* ---------- layout ---------- */
+/* ---------- layout: the scene fills the screen, everything floats over it ---------- */
 
-/* Overlay over the scene (board, payoff). */
-.overlay {
-  position: absolute;
-  left: 0;
-  top: 0;
-  right: 0;
-  height: var(--scene-h, 100%);
-  pointer-events: none;
-  overflow: hidden;
-}
-
-/* Landscape: the HUD floats over the scene. */
+.overlay,
 .hud {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  overflow: hidden;
 }
 .hud button,
 .lever {
   pointer-events: auto;
 }
 
-/* Portrait phones: scene on top, HUD panel below. */
-body.portrait .hud {
-  top: var(--scene-h);
-  background: var(--hud-900);
-  border-top: 4px solid var(--yamanote-500);
-}
-
-/* ---------- track strip ---------- */
+/* ---------- track strip: a thin bar across the top ---------- */
 .strip {
   position: absolute;
-  top: var(--space-2);
-  left: 25%;
-  width: 50%;
-  padding: var(--space-2);
+  top: var(--space-1);
+  left: var(--space-2);
+  right: var(--space-2);
+  padding: var(--space-1);
   background: var(--hud-900);
   box-shadow: var(--shadow-hard-sm);
-  box-sizing: border-box;
-}
-body.portrait .strip {
-  left: var(--space-2);
-  right: 100px;
-  width: auto;
-  box-shadow: none;
-  border: 2px solid var(--ink-700);
 }
 .strip-track {
   position: relative;
-  height: 16px;
+  height: 8px;
   background: var(--ink-700);
 }
 .strip-platform {
   position: absolute;
-  top: 10px;
-  height: 6px;
+  top: 5px;
+  height: 3px;
   background: var(--concrete-100);
 }
 .strip-zone {
   position: absolute;
   top: 0;
-  height: 16px;
+  height: 8px;
 }
 .strip-zone i {
   position: absolute;
   top: 0;
   bottom: 0;
   background: var(--lamp-300);
-  opacity: 0.3;
+  opacity: 0.35;
 }
 .strip-zone i:nth-child(1) {
   left: 0;
@@ -138,94 +113,110 @@ body.portrait .strip {
 }
 .strip-mark {
   position: absolute;
-  top: -4px;
+  top: -3px;
   width: 4px;
-  height: 24px;
+  height: 14px;
   margin-left: -2px;
   background: var(--mark-500);
 }
 .strip-train {
   position: absolute;
-  top: 2px;
-  height: 8px;
+  top: 1px;
+  height: 4px;
   background: var(--steel-100);
-  border-right: 4px solid var(--yamanote-500);
+  border-right: 3px solid var(--yamanote-500);
   box-sizing: border-box;
 }
 
-/* ---------- LED readouts ---------- */
-.led {
+/* Under the strip: guide verdict, slip warning. */
+.hud-mid {
   position: absolute;
-  top: var(--space-2);
-  left: var(--space-2);
-  padding: var(--space-2);
+  top: 28px;
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+.guide-line {
+  display: inline-block;
+  padding: 0 var(--space-1);
   background: var(--hud-900);
-  color: var(--led-amber);
-  box-shadow: var(--shadow-hard-sm);
-  min-width: 176px;
-  font-variant-numeric: tabular-nums;
-}
-body.portrait .led {
-  top: 52px;
-  right: 100px;
-  box-shadow: none;
-}
-.led-row {
-  font-size: var(--fs-16);
-  line-height: 20px;
-  white-space: nowrap;
-}
-.led-dim {
-  color: var(--ink-500);
-}
-.led-big {
-  font-size: var(--fs-48);
-  line-height: 48px;
-}
-.led-unit {
-  margin-left: var(--space-1);
-}
-.led-notch {
-  margin-left: var(--space-4);
-  color: var(--led-green);
-  font-size: var(--fs-32);
-}
-.led-clock.warn {
-  color: var(--mark-500);
-}
-.led-guide {
   color: var(--lamp-300);
 }
-.led-slip {
-  color: var(--result-fail);
+.guide-line:empty {
+  display: none;
+}
+.slip-warn {
+  margin: var(--space-1) auto 0;
+  width: max-content;
+  padding: 0 var(--space-2);
+  background: var(--result-fail);
+  color: var(--paper-100);
   animation: blink 0.2s steps(2) infinite;
 }
 @keyframes blink {
   50% {
-    opacity: 0.2;
+    opacity: 0.3;
   }
 }
 
-/* ---------- multiplier ---------- */
-.mult {
+/* ---------- chips in the top corners ---------- */
+.chips {
   position: absolute;
-  top: 60px;
-  right: 100px;
-  font-size: var(--fs-32);
-  color: var(--ink-500);
-  text-shadow: var(--shadow-hard-sm);
+  top: 52px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
-body.portrait .mult {
-  top: auto;
-  bottom: var(--space-2);
+.chips-left {
+  left: var(--space-2);
+  align-items: flex-start;
+}
+.chips-right {
+  right: var(--space-2);
+  align-items: flex-end;
+}
+.chip {
+  padding: 0 var(--space-1);
+  background: var(--hud-900);
+  color: var(--led-amber);
+  box-shadow: var(--shadow-hard-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 20px;
+}
+.chip-speed {
+  line-height: 32px;
+}
+.chip-big {
+  font-size: var(--fs-32);
+}
+.chip-unit {
+  margin-left: 2px;
+}
+.chip-notch {
+  margin-left: var(--space-2);
+  color: var(--led-green);
+}
+.chip-dim {
+  color: var(--ink-500);
+}
+.chip-clock.warn {
+  color: var(--mark-500);
+}
+
+/* ---------- multiplier (a chip) ---------- */
+.mult {
+  color: var(--ink-500);
 }
 .mult-hot {
   color: var(--lamp-300);
 }
 .mult-stake {
-  font-size: var(--fs-64);
+  font-size: var(--fs-32);
+  line-height: 36px;
   color: var(--result-gold);
   animation: pulse 0.6s steps(2) infinite;
+  transform-origin: right center;
 }
 .mult-bump {
   animation: bump 0.4s ease-out;
@@ -236,7 +227,7 @@ body.portrait .mult {
 }
 @keyframes pulse {
   50% {
-    transform: scale(1.15);
+    transform: scale(1.2);
   }
 }
 @keyframes bump {
@@ -259,20 +250,21 @@ body.portrait .mult {
   position: absolute;
   bottom: var(--space-2);
   left: var(--space-2);
-  padding: var(--space-1) var(--space-2);
+  padding: 0 var(--space-1);
   background: var(--hud-900);
   color: var(--led-amber);
   border: 2px solid var(--ink-700);
+  opacity: 0.8;
 }
 
-/* ---------- brake lever ---------- */
+/* ---------- brake lever: bottom-right over the scene, thumb-sized ---------- */
 .lever {
   position: absolute;
   right: var(--space-2);
-  top: 50%;
-  transform: translateY(-50%);
-  width: 76px;
-  height: min(80vh, 540px);
+  bottom: var(--space-2);
+  width: 80px;
+  /* Starts below the platform edge (57% of the screen) so it never covers the train or the mark. */
+  height: min(34vh, 320px);
   display: flex;
   flex-direction: column;
   background: var(--hud-900);
@@ -280,12 +272,12 @@ body.portrait .mult {
   box-shadow: var(--shadow-hard-sm);
   touch-action: none;
   cursor: ns-resize;
+  opacity: 0.6;
+  transition: opacity 0.15s steps(2);
 }
-body.portrait .lever {
-  top: var(--space-2);
-  bottom: var(--space-2);
-  height: auto;
-  transform: none;
+.lever.held,
+.lever:hover {
+  opacity: 1;
 }
 .lever.kick {
   animation: leverkick 34ms steps(1);
@@ -300,7 +292,6 @@ body.portrait .lever {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--fs-16);
   border-bottom: 2px solid var(--ink-700);
   color: var(--ink-500);
 }
@@ -395,27 +386,15 @@ body.portrait .lever {
   right: 0;
   text-align: center;
 }
-body:not(.portrait) .offset,
-body:not(.portrait) .tier,
-body:not(.portrait) .newbest,
-body:not(.portrait) .banner {
-  right: 100px;
-}
 .offset {
-  top: 6%;
+  top: 16%;
   font-size: var(--fs-48);
   color: var(--paper-100);
   text-shadow: var(--shadow-hard);
   font-variant-numeric: tabular-nums;
 }
-body:not(.portrait) .offset {
-  top: 22%;
-}
 .tier {
-  top: 28%;
-}
-body:not(.portrait) .tier {
-  top: 36%;
+  top: 26%;
 }
 .tier-word {
   font-size: var(--fs-64);
@@ -472,7 +451,7 @@ body:not(.portrait) .tier {
   }
 }
 .newbest {
-  top: 58%;
+  top: 36%;
   animation: slambig 0.4s ease-out;
 }
 .newbest-word {
@@ -489,7 +468,7 @@ body:not(.portrait) .tier {
   text-shadow: var(--shadow-hard-sm);
 }
 .banner {
-  top: 62%;
+  top: 64%;
   background: var(--paper-100);
   color: var(--ink-900);
   padding: var(--space-2);
@@ -515,21 +494,33 @@ body:not(.portrait) .tier {
   inset: 0;
   overflow-y: auto;
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: var(--space-4) var(--space-2);
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: var(--space-4) var(--space-2) var(--space-6);
   box-sizing: border-box;
   pointer-events: auto;
   touch-action: pan-y;
+  z-index: 10;
+}
+/* The scene stays visible, dimmed, behind the card. */
+.result::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: var(--ink-900);
+  opacity: 0.55;
+  z-index: -1;
 }
 .card {
+  position: relative;
   width: min(100%, 420px);
   background: var(--paper-100);
   color: var(--ink-900);
   padding: var(--space-4);
   box-shadow: var(--shadow-hard);
   box-sizing: border-box;
-  margin: auto 0;
+  flex-shrink: 0;
 }
 .card-head {
   color: var(--ink-500);

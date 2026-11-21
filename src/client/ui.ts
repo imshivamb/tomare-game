@@ -29,6 +29,8 @@ export type DriveReadouts = {
   /** The brake guide's verdict, fading out with the guide. */
   guide: string | null;
   guideAlpha: number;
+  /** Metres to the mark while the guide is up; null hides it. */
+  toMarkM: number | null;
 };
 
 /** Track strip, all in metres along the approach. */
@@ -98,6 +100,7 @@ export class Hud {
   private readonly speed: HTMLElement;
   private readonly notchLabel: HTMLElement;
   private readonly clock: HTMLElement;
+  private readonly dist: HTMLElement;
   private readonly slip: HTMLElement;
   private readonly guideLine: HTMLElement;
   private readonly runLine: HTMLElement;
@@ -146,17 +149,23 @@ export class Hud {
     el('i', '', this.strip.zone);
     el('i', '', this.strip.zone);
 
-    const led = el('div', 'led', this.panel);
-    this.runLine = el('div', 'led-row led-dim', led, '');
-    const sp = el('div', 'led-row', led);
-    this.speed = el('span', 'led-big', sp, '0');
-    el('span', 'led-unit', sp, 'km/h');
-    this.notchLabel = el('span', 'led-notch', sp, 'N');
-    this.clock = el('div', 'led-row led-clock', led, '');
-    this.guideLine = el('div', 'led-row led-guide', led, '');
-    this.slip = el('div', 'led-row led-slip hidden', led, 'WHEEL SLIP');
+    // Under the strip: the guide's verdict and the slip warning.
+    const mid = el('div', 'hud-mid', this.panel);
+    this.guideLine = el('div', 'guide-line', mid, '');
+    this.slip = el('div', 'slip-warn hidden', mid, 'WHEEL SLIP');
 
-    this.mult = el('div', 'mult', this.panel, '×1');
+    // Compact chips in the top corners.
+    const left = el('div', 'chips chips-left', this.panel);
+    const sp = el('div', 'chip chip-speed', left);
+    this.speed = el('span', 'chip-big', sp, '0');
+    el('span', 'chip-unit', sp, 'km/h');
+    this.notchLabel = el('span', 'chip-notch', sp, 'N');
+    this.runLine = el('div', 'chip chip-dim', left, '');
+
+    const right = el('div', 'chips chips-right', this.panel);
+    this.clock = el('div', 'chip chip-clock', right, '');
+    this.dist = el('div', 'chip', right, '');
+    this.mult = el('div', 'chip mult', right, '\u00d71');
 
     const mute = el('button', 'mute', this.panel, 'SOUND ON');
     mute.addEventListener('click', () => {
@@ -171,6 +180,7 @@ export class Hud {
     this.lever.addEventListener('pointerdown', (e) => {
       this.firstInput();
       this.dragging = e.pointerId;
+      this.lever.classList.add('held');
       this.lever.setPointerCapture(e.pointerId);
       this.pick(e.clientY);
       e.preventDefault();
@@ -179,7 +189,9 @@ export class Hud {
       if (this.dragging === e.pointerId) this.pick(e.clientY);
     });
     const end = (e: PointerEvent) => {
-      if (this.dragging === e.pointerId) this.dragging = null;
+      if (this.dragging !== e.pointerId) return;
+      this.dragging = null;
+      this.lever.classList.remove('held');
     };
     this.lever.addEventListener('pointerup', end);
     this.lever.addEventListener('pointercancel', end);
@@ -243,7 +255,8 @@ export class Hud {
     this.speed.textContent =
       r.speedKmh < 1 && r.speedKmh > 0 ? '<1' : String(Math.round(r.speedKmh));
     const d = r.dueInS;
-    this.clock.textContent = d >= 0 ? `ARRIVE ${d.toFixed(1)} s` : `LATE ${fmtS(-d)}`;
+    this.clock.textContent = d >= 0 ? `${d.toFixed(1)} s` : `LATE ${fmtS(-d)}`;
+    this.dist.textContent = r.toMarkM === null ? 'MARK --' : `MARK ${Math.round(r.toMarkM)} m`;
     this.clock.classList.toggle('warn', d < 5);
     this.slip.classList.toggle('hidden', !r.slipping);
     this.guideLine.textContent = r.guide ?? '';
@@ -270,7 +283,7 @@ export class Hud {
   }
 
   setRun(info: RunInfo): void {
-    this.runLine.textContent = `STOP ${info.stopIndex + 1}/${info.stopCount}  ${info.total} PTS`;
+    this.runLine.textContent = `${info.stopIndex + 1}/${info.stopCount}  ${info.total} PTS`;
     this.mult.textContent = `×${info.mult}`;
     this.mult.classList.toggle('mult-hot', info.mult > 1);
     this.mult.classList.toggle('mult-stake', info.stake && info.mult > 1);
