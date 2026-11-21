@@ -2,11 +2,12 @@
  * The one place that maps sprite keys to files and holds world-layout numbers.
  * Swap art by regenerating PNGs (npm run art) or pointing a key at a new file; no scene code changes.
  *
- * Stage 1 note: the few flat fills below are copied from art/tokens.json (day theme). They move to
- * src/shared/theme.ts in the art-direction stage; nothing else in the client hard-codes a colour.
+ * Colours come only from src/shared/theme.ts.
  */
 
-export type Theme = 'day' | 'rain' | 'night';
+import { color, themed, type ThemeId } from '../shared/theme';
+
+export type Theme = ThemeId;
 
 const DIR = 'assets/art/';
 
@@ -58,22 +59,28 @@ export function assetUrl(file: string): string {
   return DIR + file;
 }
 
-/** Fills outside the generated tiles (above the sky bands, below the near rails). From tokens.json. */
-export const FILL = {
-  day: { skyTop: 0x7fc3dc, ground: 0x857e6e },
-  rain: { skyTop: 0x7d8796, ground: 0x706f72 },
-  night: { skyTop: 0x141a33, ground: 0x34333b },
-} as const satisfies Record<Theme, { skyTop: number; ground: number }>;
+/** Fills outside the generated tiles (above the sky bands, below the near rails). */
+export const FILL: Record<Theme, { skyTop: number; ground: number }> = {
+  day: { skyTop: themed('sky-300', 'day'), ground: themed('concrete-500', 'day') },
+  rain: { skyTop: themed('sky-300', 'rain'), ground: themed('concrete-500', 'rain') },
+  night: { skyTop: themed('sky-300', 'night'), ground: themed('concrete-500', 'night') },
+};
 
-/** Effect colours (tokens.json: ink-900, lamp-300, tactile-400, mark-500, paper-100). */
+/** Effect colours, all from tokens. */
 export const FX = {
-  dim: 0x1b1d2a,
-  guide: 0xffe39a,
-  spark: 0xffe39a,
-  sparkHot: 0xf2c230,
-  guideMiss: 0xf07b2c,
-  callText: '#1b1d2a',
-  callBg: '#f4efe4',
+  dim: color('ink-900'),
+  spark: color('lamp-300'),
+  sparkHot: color('tactile-400'),
+  /** "Your best" ghost tint. */
+  bestGhost: color('stamp-indigo'),
+  confetti: [
+    color('result-gold'),
+    color('yamanote-300'),
+    color('lamp-300'),
+    color('stamp-red'),
+    color('paper-100'),
+    color('stamp-indigo'),
+  ],
 } as const;
 
 /** World layout in art pixels, matching tools/art (gen.compose / layers.py). */

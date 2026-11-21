@@ -1,57 +1,61 @@
 import * as Phaser from 'phaser';
 import { Scene } from 'phaser';
-import { FILL, FX, LAYOUT, SPRITES, THEMED, themedKey, type Theme } from '../art';
-import type { Sound } from '../audio';
-import type { RunState } from '../run';
-import { fmtCm, nearMissText, type Hud } from '../ui';
+import { runGrade, type RunComparison } from '../../shared/progress';
 import { clampNotch, NOTCH_EB, NOTCH_LABELS, notchDecelMps2, type Notch } from '../../shared/sim/notches';
 import { DT, KMH, RUNAWAY_PAST_MARK_M } from '../../shared/sim/params';
 import { InputRecorder, LogPlayer } from '../../shared/sim/replay';
 import { keepsStreak, multipliers, scoreStop, type StopScore } from '../../shared/sim/score';
 import { initialState, isFinished, predictStop, speedKmh, step, type SimState } from '../../shared/sim/sim';
 import { MODIFIERS, type Stop } from '../../shared/sim/stop';
-import { Crew, Guide, Sparks, Straps } from './fx';
+import { FILL, FX, LAYOUT, SPRITES, THEMED, themedKey, type Theme } from '../art';
+import type { Sound } from '../audio';
+import type { Layout } from '../game';
+import type { RunState } from '../run';
+import { fmtCm, nearMissText, type Hud } from '../ui';
+import { Confetti, Crew, Sparks, Straps } from './fx';
 
 /** Presentation tuning (never affects the sim or the score). */
 const CAM = {
   /** Below this speed the camera closes in, the background dims, screech and clock come up. */
   closeKmh: 15,
-  /** At speed the door sits this far from the left edge of the view… */
-  doorAt: 0.12,
-  /** …and the view reaches this far past the mark. */
-  pastMarkM: 20,
-  /** Never pull back further than this fraction of the base zoom. */
-  minFar: 0.5,
-  y1: 150,
-  y2: 192,
+  /** Zoom on top of the whole-number pixel scale: 1 at speed (never less), 2 close, 3 photo. */
+  closeZoom: 2,
   photoZoom: 3,
-  /** CSS px covered by the HTML lever on the right edge; the camera frames the visible part. */
+  /** At speed the camera centres the lead car; wider views also look ahead by this share. */
+  lookAhead: 0.35,
+  y1: 186,
+  y2: 194,
+  /** CSS px covered by the HTML lever in landscape (it sits below the scene on portrait). */
   leverPx: 92,
   dimMax: 0.3,
+  overrunShake: 0.012,
 };
 const GUIDE = {
   /** Fully visible beyond this distance to the mark… */
   fullM: 80,
   /** …and gone at this distance. */
   goneM: 60,
+  /** Half-width of the predicted stop zone, m. */
+  halfM: 8,
   /** Re-predict every N ticks (and on every lever change). */
   everyTicks: 6,
 };
 const BOARD_MS = 1000;
+/** Test hook: `?autopilot` drives the ideal log through the normal lever path. */
+const AUTOPILOT = new URLSearchParams(window.location.search).has('autopilot');
 
-/** Signed metres for the guide line: "+12 m past" / "8 m short". */
+/** Signed metres for the guide line: "4.4 m past" / "8 m short". */
 function fmtM(m: number): string {
   const a = Math.abs(m);
   const v = a < 10 ? a.toFixed(1) : String(Math.round(a));
   return a < 0.5 ? 'on the mark' : m > 0 ? `${v} m past` : `${v} m short`;
 }
-/** Test hook: `?autopilot` drives the ideal log through the normal lever path. */
-const AUTOPILOT = new URLSearchParams(window.location.search).has('autopilot');
 
-type Phase = 'board' | 'drive' | 'payoff' | 'result';
+type Phase = 'board' | 'drive' | 'payoff' | 'result' | 'run';
 
 export class Drive extends Scene {
   private hud!: Hud;
+  private layout: Layout = { k: 1, artW: 480, artH: 270, portrait: false };
 
   private stop!: Stop;
   private theme: Theme = 'day';
@@ -65,9 +69,10 @@ export class Drive extends Scene {
   private tension = 0;
   private lastSecond = 0;
   private overrunShown = false;
+  private lastRunCompare: RunComparison | null = null;
 
-  private ghost: LogPlayer | null = null;
-  private ghostImg: Phaser.GameObjects.Container | null = null;
+  /** Pace ghost (ideal drive) and "your best" ghost, both from the 2nd attempt on. */
+  private ghosts: { player: LogPlayer; img: Phaser.GameObjects.Container }[] = [];
 
   private guidePredM: number | null = null;
   private guideDirty = true;
@@ -76,8 +81,8 @@ export class Drive extends Scene {
   private train!: Phaser.GameObjects.Container;
   private straps!: Straps;
   private crew!: Crew;
-  private guide!: Guide;
   private sparks!: Sparks;
+  private confetti!: Confetti;
   private dim!: Phaser.GameObjects.Rectangle;
   private attendant!: Phaser.GameObjects.Image;
 
@@ -90,6 +95,10 @@ export class Drive extends Scene {
 
   attachHud(hud: Hud): void {
     this.hud = hud;
+  }
+
+  setLayout(l: Layout): void {
+    this.layout = l;
   }
 
   // ---- input (from the HTML lever and the keyboard) ----
@@ -111,18 +120,17 @@ export class Drive extends Scene {
     this.setLever(NOTCH_EB);
   }
 
-  get resultShown(): boolean {
-    return this.phase === 'result';
-  }
-
   retryStop(): void {
     this.scene.restart();
   }
 
-  /** Enter on the result card: next stop, or a new run after the last one. */
+  /** Enter on a result card: next stop → run result → play again. */
   advance(): void {
-    if (this.run.isLast) this.runAgain();
-    else this.nextStop();
+    if (this.phase === 'run') this.runAgain();
+    else if (this.phase === 'result') {
+      if (this.run.isLast) this.showRunResult();
+      else this.nextStop();
+    }
   }
 
   nextStop(): void {
@@ -136,6 +144,19 @@ export class Drive extends Scene {
     this.scene.restart();
   }
 
+  showRunResult(): void {
+    this.phase = 'run';
+    const total = this.run.total();
+    this.hud.showRunResult({
+      stops: this.run.results.map((score, i) => ({ stop: this.run.stop(i), score })),
+      run: total,
+      peakMult: this.run.peakMult(),
+      grade: runGrade(total.total),
+      compare: this.lastRunCompare,
+    });
+    if (this.lastRunCompare?.newBest) this.sfx.newBest();
+  }
+
   // ---- scene ----
 
   create() {
@@ -146,22 +167,33 @@ export class Drive extends Scene {
     this.lever = 0;
     this.recorder = new InputRecorder();
     this.acc = 0;
-    this.zoom = this.baseZoom();
+    this.zoom = 1;
     this.tension = 0;
     this.lastSecond = 0;
     this.overrunShown = false;
     this.guidePredM = null;
     this.guideDirty = true;
     this.guideAt60 = null;
+    this.lastRunCompare = null;
 
     this.buildWorld();
 
-    // Pace ghost: the ideal drive, from the second attempt at this stop on. Never on the first.
-    this.ghost =
-      (this.run.attempts[this.run.index] ?? 0) > 0
-        ? new LogPlayer(this.stop.idealLog, this.stop.conditions)
-        : null;
-    this.ghostImg = this.ghost ? this.makeTrain(0.4, LAYOUT.trainY + LAYOUT.ghostDy, 1.8) : null;
+    // Ghosts on retries only (never on the first attempt): the pace ghost runs the ideal drive,
+    // the "your best" ghost (tinted) replays your own best drive at this stop.
+    this.ghosts = [];
+    if ((this.run.attempts[this.run.index] ?? 0) > 0) {
+      const c = this.stop.conditions;
+      this.ghosts.push({
+        player: new LogPlayer(this.stop.idealLog, c),
+        img: this.makeTrain(0.4, LAYOUT.trainY + LAYOUT.ghostDy, 1.8),
+      });
+      const best = this.run.bestAt();
+      if (best) {
+        const img = this.makeTrain(0.5, LAYOUT.trainY + LAYOUT.ghostDy * 2, 1.7);
+        for (const o of img.list) if (o instanceof Phaser.GameObjects.Image) o.setTint(FX.bestGhost);
+        this.ghosts.push({ player: new LogPlayer(best.log, c), img });
+      }
+    }
 
     this.hud.reset();
     const mult = this.run.multFor();
@@ -170,6 +202,7 @@ export class Drive extends Scene {
       stopCount: this.run.count,
       mult,
       total: this.run.banked(),
+      stake: this.run.isLast,
     });
     this.hud.showBoard(
       this.stop,
@@ -184,9 +217,6 @@ export class Drive extends Scene {
       this.phase = 'drive';
     });
 
-    this.scale.on('resize', this.layoutCamera, this);
-    this.events.once('shutdown', () => this.scale.off('resize', this.layoutCamera, this));
-    this.layoutCamera();
     this.placeCamera(0);
   }
 
@@ -252,8 +282,8 @@ export class Drive extends Scene {
       .setDepth(5);
 
     this.crew = new Crew(this, markX);
-    this.guide = new Guide(this);
     this.sparks = new Sparks(this);
+    this.confetti = new Confetti(this);
 
     this.train = this.makeTrain(1, L.trainY, 2);
     const cars = this.train.list.filter(
@@ -262,43 +292,37 @@ export class Drive extends Scene {
     this.straps = new Straps(this, cars, this.train);
   }
 
-  /** Whole-number base zoom so art pixels stay square. Full 480×270 scaling comes later. */
-  private baseZoom(): number {
-    const { width, height } = this.scale;
-    return Math.max(1, Math.floor(Math.min(width / 480, height / 270)));
-  }
-
-  private layoutCamera(): void {
-    this.cameras.resize(this.scale.width, this.scale.height);
+  /** Art px of the view hidden behind the lever (landscape only). */
+  private occludedArt(): number {
+    return this.layout.portrait ? 0 : CAM.leverPx / this.layout.k;
   }
 
   private placeCamera(dtS: number): void {
     const cam = this.cameras.main;
+    cam.setSize(this.scale.width, this.scale.height);
     const doorX = this.trainX();
     const markX = this.mToX(this.stop.markM);
-    const settled = this.phase === 'payoff' || this.phase === 'result';
-    const base = this.baseZoom();
-    const visW = cam.width - CAM.leverPx;
+    const settled = this.phase === 'payoff' || this.phase === 'result' || this.phase === 'run';
 
     if (!settled) {
-      // At speed: pulled back so the door and the mark (+20 m) are both in view, never closer than
-      // the base zoom. Below 15 km/h: smoothly close in toward 2x on the door and the mark.
-      const needPx = (markX + this.mToX(CAM.pastMarkM) - doorX) / (1 - CAM.doorAt);
-      const far = Math.max(base * CAM.minFar, Math.min(base, visW / needPx));
-      const target = far + (base * 2 - far) * this.tension;
-      this.zoom += (target - this.zoom) * Math.min(1, dtS * 4);
+      // Never below the base pixel scale; smoothly close in below 15 km/h.
+      const target = 1 + (CAM.closeZoom - 1) * this.tension;
+      this.zoom += (target - this.zoom) * Math.min(1, dtS * 5);
     }
     cam.setZoom(this.zoom);
 
-    const viewW = visW / this.zoom;
+    const occ = this.occludedArt() / this.zoom;
+    const visW = this.scale.width / this.zoom - occ;
     const k = settled ? 0 : 1 - this.tension;
-    const far = doorX + viewW * (0.5 - CAM.doorAt);
-    // Close-up frames the door and the mark together (clamped so a far stop stays on the door).
-    const gap = Math.max(-viewW * 0.3, Math.min(viewW * 0.3, markX - doorX));
+    // At speed: the lead car centred, wider views look ahead too.
+    const leadCentre = doorX - LAYOUT.judgedDoorX + LAYOUT.carW / 2;
+    const far = leadCentre + Math.max(0, visW - LAYOUT.carW * 1.2) * CAM.lookAhead;
+    // Close: the door and the mark together (clamped so a far-off stop stays on the door).
+    const gap = Math.max(-visW * 0.3, Math.min(visW * 0.3, markX - doorX));
     const close = doorX + gap / 2;
     const cx = close + (far - close) * k;
     const cy = CAM.y2 + (CAM.y1 - CAM.y2) * k - (settled ? 4 : 0);
-    cam.centerOn(Math.round(cx + CAM.leverPx / 2 / this.zoom), Math.round(cy));
+    cam.centerOn(Math.round(cx + occ / 2), Math.round(cy));
   }
 
   /** Judged-door x in art pixels, interpolated between sim ticks for smooth motion. */
@@ -321,7 +345,7 @@ export class Drive extends Scene {
         this.recorder.record(this.s.tick, this.lever);
         this.prev = this.s;
         this.s = step(this.s, this.lever, this.stop.conditions);
-        this.stepGhost();
+        this.stepGhosts();
         this.acc -= DT;
         if (this.s.tick % GUIDE.everyTicks === 0) this.guideDirty = true;
         this.onTick();
@@ -332,11 +356,11 @@ export class Drive extends Scene {
           break;
         }
       }
-    } else if (this.phase !== 'board' && this.ghost && !this.ghost.state.stopped) {
-      // Let the ghost finish its run after you stop.
+    } else if (this.phase !== 'board' && this.ghosts.some((g) => !g.player.state.stopped)) {
+      // Let the ghosts finish their runs after you stop.
       this.acc += dtS;
       while (this.acc >= DT) {
-        this.stepGhost();
+        this.stepGhosts();
         this.acc -= DT;
       }
     }
@@ -348,13 +372,12 @@ export class Drive extends Scene {
     this.tension = raw * raw * (3 - 2 * raw);
 
     this.train.setX(Math.round(this.trainX()));
-    if (this.ghostImg && this.ghost) {
-      this.ghostImg.setX(Math.round(this.mToX(this.ghost.state.posM)));
-    }
+    for (const g of this.ghosts) g.img.setX(Math.round(this.mToX(g.player.state.posM)));
     const feltKmhs = this.s.felt / KMH;
     this.straps.update(feltKmhs, dtS);
     this.crew.update(feltKmhs, dtS);
     this.sparks.update(dtS);
+    this.confetti.update(dtS);
     if (this.s.slipping && !this.s.stopped) {
       for (const car of [-LAYOUT.carW - LAYOUT.carGap, 0]) {
         const wx = LAYOUT.wheelX[Math.floor(Math.random() * LAYOUT.wheelX.length)] ?? 0;
@@ -366,7 +389,7 @@ export class Drive extends Scene {
       }
     }
     if (this.phase === 'drive') this.dim.setAlpha(CAM.dimMax * this.tension);
-    this.updateGuide();
+    const gAlpha = this.updateGuide();
     this.placeCamera(dtS);
 
     const live = this.phase === 'drive';
@@ -376,26 +399,40 @@ export class Drive extends Scene {
       tension: live ? this.tension : 0,
       slipping: live && this.s.slipping,
     });
-    const toMark = this.stop.markM - this.s.posM;
-    const gAlpha = Math.max(0, Math.min(1, (toMark - GUIDE.goneM) / (GUIDE.fullM - GUIDE.goneM)));
     const guideLine =
       live && gAlpha > 0
         ? this.guidePredM === null
-          ? `Guide: ${NOTCH_LABELS[this.lever]} won't stop`
-          : `Guide: ${NOTCH_LABELS[this.lever]} stops ${fmtM(this.guidePredM - this.stop.markM)}`
+          ? `GUIDE ${NOTCH_LABELS[this.lever]} won't stop`
+          : `GUIDE ${NOTCH_LABELS[this.lever]} stops ${fmtM(this.guidePredM - this.stop.markM)}`
         : null;
     this.hud.setDrive({
       speedKmh: kmh,
       guide: guideLine,
       guideAlpha: gAlpha,
-      toMarkM: toMark > GUIDE.goneM ? toMark : null,
       dueInS: this.stop.timetableS - (this.s.stopTimeS ?? this.s.tick * DT),
       slipping: live && this.s.slipping,
     });
+
+    // Track strip: train (door −33 m … +7 m), platform, mark, guide zone.
+    const doorM = this.trainX() / LAYOUT.pxPerM;
+    const st = this.stop;
+    this.hud.setStrip({
+      rangeM: st.platformEndM + 15,
+      trainFromM: doorM - (LAYOUT.judgedDoorX + LAYOUT.carW + LAYOUT.carGap) / LAYOUT.pxPerM,
+      trainToM: doorM + (LAYOUT.carW - LAYOUT.judgedDoorX) / LAYOUT.pxPerM,
+      markM: st.markM,
+      platformFromM: st.platformStartM,
+      platformToM: st.platformEndM + (LAYOUT.carW - LAYOUT.judgedDoorX) / LAYOUT.pxPerM,
+      zone:
+        this.guidePredM === null
+          ? null
+          : { fromM: this.guidePredM - GUIDE.halfM, toM: this.guidePredM + GUIDE.halfM },
+      zoneAlpha: live || this.phase === 'board' ? gAlpha : 0,
+    });
   }
 
-  private stepGhost(): void {
-    if (this.ghost && !this.ghost.state.stopped) this.ghost.step();
+  private stepGhosts(): void {
+    for (const g of this.ghosts) if (!g.player.state.stopped) g.player.step();
   }
 
   /** Per-tick presentation hooks: ticking clock, live overrun. */
@@ -410,15 +447,17 @@ export class Drive extends Scene {
       this.overrunShown = true;
       this.attendant.setFlipX(false); // turns to watch the train slide past
       this.hud.showBanner('OVERRUN', 'Sorry for the inconvenience.');
+      this.cameras.main.shake(450, CAM.overrunShake);
       this.sfx.scratch();
+      this.sfx.rumble();
       this.sfx.groan();
     }
   }
 
-  private updateGuide(): void {
+  /** Updates the prediction; returns the guide's visibility (1 beyond 80 m → 0 at 60 m). */
+  private updateGuide(): number {
     const toMark = this.stop.markM - this.s.posM;
-    const span = GUIDE.fullM - GUIDE.goneM;
-    const alpha = Math.max(0, Math.min(1, (toMark - GUIDE.goneM) / span));
+    const alpha = Math.max(0, Math.min(1, (toMark - GUIDE.goneM) / (GUIDE.fullM - GUIDE.goneM)));
     const active = this.phase === 'drive' || this.phase === 'board';
     if (active && alpha > 0 && this.guideDirty) {
       this.guideDirty = false;
@@ -430,10 +469,7 @@ export class Drive extends Scene {
       const p = predictStop(this.s, this.lever, this.stop.conditions);
       this.guideAt60 = { notch: this.lever, posM: p ? p.posM : null };
     }
-    this.guide.show(
-      active && this.guidePredM !== null ? this.mToX(this.guidePredM) : null,
-      active ? alpha * 0.9 : 0,
-    );
+    return active ? alpha : 0;
   }
 
   // ---- payoff ----
@@ -442,14 +478,19 @@ export class Drive extends Scene {
     this.phase = 'payoff';
     const sc = scoreStop(this.s, this.stop);
     const mult = this.run.multFor();
-    this.run.record(sc);
+    const cmp = this.run.record(sc, this.recorder.log);
+    this.lastRunCompare = cmp.run;
     const tiers = this.run.results.slice(0, this.run.index + 1).map((r) => (r ? r.tier : null));
     const nextMult = multipliers(tiers)[this.run.index + 1] ?? 1;
     const broke = mult > 1 && !keepsStreak(sc.tier);
+    const reveal = () =>
+      this.reveal(sc, mult, nextMult, broke, cmp.stop.newBest, cmp.stop.improvement, () =>
+        this.showResult(sc, mult, cmp.stop),
+      );
 
     if (!this.s.stopped) {
       // Slid right off the end: the overrun banner is already up.
-      this.time.delayedCall(700, () => this.reveal(sc, mult, nextMult, broke));
+      this.time.delayedCall(700, reveal);
       return;
     }
 
@@ -460,17 +501,15 @@ export class Drive extends Scene {
 
     this.time.delayedCall(320, () => {
       // Snap-zoom onto the door and the mark, then the cm offset ticks up.
-      const to = this.baseZoom() * CAM.photoZoom;
       this.tweens.addCounter({
         from: this.zoom,
-        to,
+        to: CAM.photoZoom,
         duration: 160,
         ease: 'Cubic.easeOut',
         onUpdate: (tw) => {
-          this.zoom = tw.getValue() ?? to;
+          this.zoom = tw.getValue() ?? CAM.photoZoom;
         },
-        onComplete: () =>
-          this.tickOffset(sc.offsetCm, () => this.reveal(sc, mult, nextMult, broke)),
+        onComplete: () => this.tickOffset(sc.offsetCm, reveal),
       });
     });
   }
@@ -491,30 +530,38 @@ export class Drive extends Scene {
       callback: () => {
         i++;
         this.hud.showOffset(fmtCm(sign * Math.round((target * i) / steps)));
-        if (i % 3 === 0 || i === steps) this.sfx.clockTick(i % 2 === 0);
+        this.sfx.countTick();
         if (i === steps) this.time.delayedCall(250, done);
       },
     });
   }
 
-  private reveal(sc: StopScore, mult: number, nextMult: number, broke: boolean): void {
+  /** World point → CSS px over the scene. */
+  private toScreen(x: number, y: number): { x: number; y: number } {
+    const v = this.cameras.main.worldView;
+    const s = this.zoom * this.layout.k;
+    return { x: (x - v.x) * s, y: (y - v.y) * s };
+  }
+
+  private reveal(
+    sc: StopScore,
+    mult: number,
+    nextMult: number,
+    broke: boolean,
+    newBest: boolean,
+    improvement: string | null,
+    then: () => void,
+  ): void {
+    const great = sc.tier === 'PERFECT' || sc.tier === 'GREAT';
     if (sc.tier === 'PERFECT') {
       this.hud.flash();
       this.attendant.setTexture(SPRITES.attendantPoint.key).setFlipX(true);
-      this.add
-        .text(this.attendant.x - 4, this.attendant.y - 21, 'Yoshi!', {
-          fontFamily: 'monospace',
-          fontSize: '8px',
-          color: FX.callText,
-          backgroundColor: FX.callBg,
-          padding: { x: 2, y: 1 },
-        })
-        .setOrigin(0.5, 1)
-        .setDepth(6)
-        .setResolution(6);
+      const p = this.toScreen(this.attendant.x, this.attendant.y - 20);
+      this.hud.showCall(p.x, p.y);
       this.crew.hop();
+      this.confetti.burst(this.mToX(this.stop.markM), LAYOUT.trainY - 4);
     }
-    if (sc.tier === 'PERFECT' || sc.tier === 'GREAT') {
+    if (great) {
       this.sfx.stampThud();
       this.sfx.stationChime();
     } else if (sc.fails.includes('short')) {
@@ -523,7 +570,7 @@ export class Drive extends Scene {
     } else if (!sc.fails.includes('overrun')) {
       this.sfx.thud();
     }
-    this.hud.showTier(sc.tier, nearMissText(sc));
+    this.hud.slamTier(sc.tier, nearMissText(sc), great);
     if (sc.fell) {
       this.crew.fall();
       if (!sc.fails.includes('overrun')) this.sfx.groan();
@@ -542,31 +589,43 @@ export class Drive extends Scene {
       stopCount: this.run.count,
       mult: nextMult,
       total: this.run.banked() + sc.points * mult,
+      stake: false,
     });
 
-    this.time.delayedCall(1500, () => this.showResult(sc, mult));
+    let wait = 1500;
+    if (newBest) {
+      this.time.delayedCall(700, () => {
+        this.hud.showNewBest(improvement);
+        this.sfx.newBest();
+      });
+      wait = 2400;
+    }
+    this.time.delayedCall(wait, then);
   }
 
   private guideText(): string | null {
     const g = this.guideAt60;
     if (!g) return null;
     const label = NOTCH_LABELS[g.notch];
-    if (g.posM === null) return `${label} at 60 m: wouldn't have stopped`;
-    this.guide.markWouldHaveStopped(this.mToX(g.posM));
+    if (g.posM === null) return `${label} at 60 m wouldn't stop`;
     return `${label} at 60 m would stop ${fmtCm(Math.round((g.posM - this.stop.markM) * 100))}`;
   }
 
-  private showResult(sc: StopScore, mult: number): void {
+  private showResult(
+    sc: StopScore,
+    mult: number,
+    compare: ReturnType<RunState['record']>['stop'],
+  ): void {
     this.phase = 'result';
     this.hud.showStopResult({
       stop: this.stop,
+      index: this.run.index,
+      count: this.run.count,
       score: sc,
       mult,
       guide: this.guideText(),
+      compare,
       isLast: this.run.isLast,
-      run: this.run.total(),
     });
-    // The input log stays available (server replay / ghosts later).
-    this.registry.set('lastLog', this.recorder.log);
   }
 }

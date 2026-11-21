@@ -62,6 +62,11 @@ describe('stop bests', () => {
     expect(compareStop(score(150, -113), h).line).toBe('1.1 m off your best');
   });
 
+  it('an identical stop matches your best (not "2nd best")', () => {
+    const h = recordStop(undefined, score(1182, -1, 'PERFECT'), []);
+    expect(compareStop(score(1182, -1, 'PERFECT'), h).line).toBe('Matched your best');
+  });
+
   it('keeps the best drive log for the ghost', () => {
     const log = [{ tick: 10, notch: 5 as const }];
     const h = recordStop(recordStop(undefined, score(700, 20), log), score(400, 90), []);

@@ -80,8 +80,10 @@ export function compareStop(s: StopScore, h: StopHistory | undefined): StopCompa
     improvement = dCm > 0 ? `${fmtDist(dCm)} closer than your best` : `+${dPts} pts over your best`;
   }
 
+  const tie = !newBest && s.points === best.points && dCm === 0;
   let line: string;
   if (newBest) line = 'Best stop ever!';
+  else if (tie) line = 'Matched your best';
   else if (rank <= 3) line = `${ordinal(rank)} best stop ever`;
   else if (dCm < 0) line = `${fmtDist(-dCm)} off your best`;
   else line = `${-dPts} pts off your best`;

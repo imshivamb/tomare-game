@@ -1,4 +1,7 @@
 import { navigateTo, requestExpandedMode } from '@devvit/web/client';
+import { applyCssTokens } from '../shared/theme';
+
+applyCssTokens(document.documentElement);
 
 const docsLink = document.getElementById('docs-link') as HTMLDivElement;
 const playtestLink = document.getElementById('playtest-link') as HTMLDivElement;

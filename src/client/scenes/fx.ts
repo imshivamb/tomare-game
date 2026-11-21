@@ -129,41 +129,42 @@ export class Crew {
   }
 }
 
-/** The brake guide: a wide, soft zone (±8 m) where the train stops if the lever stays put. */
-export class Guide {
-  private readonly bands: Phaser.GameObjects.Rectangle[] = [];
-  private readonly ghostMark: Phaser.GameObjects.Rectangle;
+/** Pixel-square confetti for PERFECT. */
+export class Confetti {
+  private readonly pool: {
+    r: Phaser.GameObjects.Rectangle;
+    vx: number;
+    vy: number;
+    life: number;
+  }[] = [];
 
   constructor(scene: Phaser.Scene) {
-    // Nested bands: darker toward the centre, no hard edge.
-    const halfWidthsM = [8, 6, 4, 2];
-    for (const hw of halfWidthsM) {
-      this.bands.push(
-        scene.add
-          .rectangle(0, 176, hw * 2 * LAYOUT.pxPerM, 30, FX.guide, 0.16)
-          .setOrigin(0.5, 0)
-          .setDepth(4.5)
-          .setVisible(false),
-      );
-    }
-    // Result-screen marker: "where you'd have stopped".
-    this.ghostMark = scene.add
-      .rectangle(0, 176, 2, 30, FX.guideMiss, 0.8)
-      .setOrigin(0.5, 0)
-      .setDepth(4.6)
-      .setVisible(false);
-  }
-
-  show(x: number | null, alpha: number): void {
-    const on = x !== null && alpha > 0.01;
-    for (const b of this.bands) {
-      b.setVisible(on);
-      if (on && x !== null) b.setX(Math.round(x)).setAlpha(alpha);
+    for (let i = 0; i < 90; i++) {
+      const c = FX.confetti[i % FX.confetti.length] ?? FX.spark;
+      const r = scene.add.rectangle(0, 0, 2, 2, c).setDepth(7).setVisible(false);
+      this.pool.push({ r, vx: 0, vy: 0, life: 0 });
     }
   }
 
-  markWouldHaveStopped(x: number): void {
-    this.ghostMark.setX(Math.round(x)).setVisible(true);
+  burst(x: number, y: number): void {
+    for (const p of this.pool) {
+      p.life = 1.2 + Math.random() * 0.8;
+      p.vx = (Math.random() - 0.5) * 140;
+      p.vy = -60 - Math.random() * 110;
+      p.r.setPosition(x + (Math.random() - 0.5) * 10, y).setVisible(true);
+    }
+  }
+
+  update(dt: number): void {
+    for (const p of this.pool) {
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      p.vy += 180 * dt;
+      p.vx *= 1 - 1.5 * dt;
+      // Whole art pixels only.
+      p.r.setPosition(Math.round(p.r.x + p.vx * dt), Math.round(p.r.y + p.vy * dt));
+      if (p.life <= 0) p.r.setVisible(false);
+    }
   }
 }
 

@@ -1,35 +1,55 @@
 import { NOTCH_LABELS, clampNotch, type Notch } from '../shared/sim/notches';
+import type { Grade, RunComparison, StopComparison } from '../shared/progress';
 import type { RunTotal, StopScore, Tier } from '../shared/sim/score';
 import type { Modifier, Stop } from '../shared/sim/stop';
 
 /**
- * Stage 1 HTML overlay: plain brake lever, readouts, station board, payoff text, result cards.
- * Pixel-UI styling comes in the art-direction stage; this is deliberately plain.
+ * HTML overlay: brake lever, LED readouts, track strip, station board, payoff slams, result cards.
+ * Colours and type come from CSS variables set by applyCssTokens (src/shared/theme.ts).
  */
 
 type Handlers = {
   onNotch: (n: Notch) => void;
   onNext: () => void;
   onRetryStop: () => void;
+  onShowRun: () => void;
   onRunAgain: () => void;
+  onShare: () => void;
   onMuteToggle: () => boolean;
   /** First touch anywhere (unlock audio). */
   onFirstInput: () => void;
+  sfx: { countTick: () => void; stampThud: () => void };
 };
 
 export type DriveReadouts = {
   speedKmh: number;
-  /** Shown only while the brake guide is up (null hides it). */
-  toMarkM: number | null;
-  /** The brake guide's verdict, fading out with the guide zone. */
-  guide: string | null;
-  guideAlpha: number;
   /** Seconds to the timetabled arrival; negative = late. */
   dueInS: number;
   slipping: boolean;
+  /** The brake guide's verdict, fading out with the guide. */
+  guide: string | null;
+  guideAlpha: number;
 };
 
-export type RunInfo = { stopIndex: number; stopCount: number; mult: number; total: number };
+/** Track strip, all in metres along the approach. */
+export type StripState = {
+  rangeM: number;
+  trainFromM: number;
+  trainToM: number;
+  markM: number;
+  platformFromM: number;
+  platformToM: number;
+  zone: { fromM: number; toM: number } | null;
+  zoneAlpha: number;
+};
+
+export type RunInfo = {
+  stopIndex: number;
+  stopCount: number;
+  mult: number;
+  total: number;
+  stake: boolean;
+};
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -42,6 +62,12 @@ function el<K extends keyof HTMLElementTagNameMap>(
   if (text !== undefined) e.textContent = text;
   if (parent) parent.appendChild(e);
   return e;
+}
+
+function restart(e: HTMLElement, cls: string): void {
+  e.classList.remove(cls);
+  void e.offsetWidth;
+  e.classList.add(cls);
 }
 
 /** "+2.3 s" / "−1.1 s" (true minus sign). */
@@ -63,54 +89,82 @@ export function nearMissText(sc: StopScore): string | null {
   return nm.unit === 'cm' ? `${nm.by} cm off ${nm.tier}` : `${nm.by.toFixed(1)} s off ${nm.tier}`;
 }
 
+const pct = (m: number, range: number) => Math.max(0, Math.min(100, (m / range) * 100));
+
 export class Hud {
-  private readonly root: HTMLElement;
+  private readonly overlay: HTMLElement;
+  private readonly panel: HTMLElement;
   private readonly notchEls: HTMLElement[] = [];
   private readonly speed: HTMLElement;
-  private readonly dist: HTMLElement;
   private readonly notchLabel: HTMLElement;
   private readonly clock: HTMLElement;
   private readonly slip: HTMLElement;
   private readonly guideLine: HTMLElement;
   private readonly runLine: HTMLElement;
   private readonly mult: HTMLElement;
+  private readonly strip: Record<'platform' | 'zone' | 'mark' | 'train', HTMLElement>;
   private readonly board: HTMLElement;
   private readonly flashEl: HTMLElement;
   private readonly tierEl: HTMLElement;
   private readonly offset: HTMLElement;
   private readonly banner: HTMLElement;
+  private readonly call: HTMLElement;
+  private readonly best: HTMLElement;
   private readonly result: HTMLElement;
+  private readonly toastEl: HTMLElement;
   private readonly lever: HTMLElement;
   private dragging: number | null = null;
   private unlocked = false;
+  private timeouts: number[] = [];
+  private frames: number[] = [];
 
   constructor(
-    parent: HTMLElement,
+    app: HTMLElement,
     private readonly h: Handlers,
   ) {
-    this.root = el('div', 'hud', parent);
+    // Over the scene: board and payoff.
+    this.overlay = el('div', 'overlay', app);
+    this.board = el('div', 'board hidden', this.overlay);
+    this.flashEl = el('div', 'flash', this.overlay);
+    this.offset = el('div', 'offset hidden', this.overlay);
+    this.tierEl = el('div', 'tier hidden', this.overlay);
+    this.best = el('div', 'newbest hidden', this.overlay);
+    this.banner = el('div', 'banner hidden', this.overlay);
+    this.call = el('div', 'call hidden', this.overlay, 'Yoshi!');
 
-    const read = el('div', 'readouts', this.root);
-    this.runLine = el('div', 'readout run-line', read, '');
-    const sp = el('div', 'readout readout-speed', read);
-    this.speed = el('span', 'big', sp, '0');
-    el('span', 'unit', sp, ' km/h');
-    this.notchLabel = el('div', 'readout', read, 'N');
-    this.clock = el('div', 'readout clock', read, '');
-    this.dist = el('div', 'readout', read, '');
-    this.guideLine = el('div', 'readout guide-line', read, '');
-    this.slip = el('div', 'readout slip hidden', read, 'WHEEL SLIP');
+    // The HUD: over the scene in landscape, below it on portrait phones.
+    this.panel = el('div', 'hud', app);
+    const stripEl = el('div', 'strip', this.panel);
+    const track = el('div', 'strip-track', stripEl);
+    this.strip = {
+      platform: el('div', 'strip-platform', track),
+      zone: el('div', 'strip-zone hidden', track),
+      mark: el('div', 'strip-mark', track),
+      train: el('div', 'strip-train', track),
+    };
+    el('i', '', this.strip.zone);
+    el('i', '', this.strip.zone);
+    el('i', '', this.strip.zone);
 
-    this.mult = el('div', 'mult', this.root, '×1');
+    const led = el('div', 'led', this.panel);
+    this.runLine = el('div', 'led-row led-dim', led, '');
+    const sp = el('div', 'led-row', led);
+    this.speed = el('span', 'led-big', sp, '0');
+    el('span', 'led-unit', sp, 'km/h');
+    this.notchLabel = el('span', 'led-notch', sp, 'N');
+    this.clock = el('div', 'led-row led-clock', led, '');
+    this.guideLine = el('div', 'led-row led-guide', led, '');
+    this.slip = el('div', 'led-row led-slip hidden', led, 'WHEEL SLIP');
 
-    const mute = el('button', 'mute', this.root, 'Sound: on');
+    this.mult = el('div', 'mult', this.panel, '×1');
+
+    const mute = el('button', 'mute', this.panel, 'SOUND ON');
     mute.addEventListener('click', () => {
-      const m = this.h.onMuteToggle();
-      mute.textContent = m ? 'Sound: off' : 'Sound: on';
+      mute.textContent = this.h.onMuteToggle() ? 'SOUND OFF' : 'SOUND ON';
     });
 
     // Lever: N at the top, EB at the bottom, on the right edge for the thumb.
-    this.lever = el('div', 'lever', this.root);
+    this.lever = el('div', 'lever', this.panel);
     NOTCH_LABELS.forEach((label, i) => {
       this.notchEls.push(el('div', i === 8 ? 'notch notch-eb' : 'notch', this.lever, label));
     });
@@ -130,14 +184,10 @@ export class Hud {
     this.lever.addEventListener('pointerup', end);
     this.lever.addEventListener('pointercancel', end);
 
-    this.board = el('div', 'board hidden', this.root);
-    this.flashEl = el('div', 'flash', this.root);
-    this.tierEl = el('div', 'tier hidden', this.root);
-    this.offset = el('div', 'offset hidden', this.root);
-    this.banner = el('div', 'banner hidden', this.root);
-    this.result = el('div', 'result hidden', this.root);
+    this.result = el('div', 'result hidden', app);
+    this.toastEl = el('div', 'toast hidden', app);
 
-    parent.addEventListener('pointerdown', () => this.firstInput(), { capture: true });
+    app.addEventListener('pointerdown', () => this.firstInput(), { capture: true });
     window.addEventListener('keydown', () => this.firstInput(), { capture: true });
   }
 
@@ -152,6 +202,33 @@ export class Hud {
     this.h.onNotch(clampNotch(Math.floor(((clientY - r.top) / r.height) * NOTCH_LABELS.length)));
   }
 
+  private later(ms: number, fn: () => void): void {
+    this.timeouts.push(window.setTimeout(fn, ms));
+  }
+
+  /** Counts a number up with soft ticks. */
+  private countUp(e: HTMLElement, to: number, ms: number, fmt: (v: number) => string): void {
+    const start = performance.now();
+    let shown = '';
+    let lastTick = 0;
+    const frame = (now: number) => {
+      const t = Math.min(1, (now - start) / ms);
+      const eased = 1 - (1 - t) * (1 - t);
+      const text = fmt(t >= 1 ? to : to * eased);
+      if (text !== shown) {
+        e.textContent = text;
+        shown = text;
+        if (now - lastTick > 45) {
+          lastTick = now;
+          this.h.sfx.countTick();
+        }
+      }
+      if (t < 1) this.frames.push(window.requestAnimationFrame(frame));
+    };
+    e.textContent = fmt(0);
+    this.frames.push(window.requestAnimationFrame(frame));
+  }
+
   get resultOpen(): boolean {
     return !this.result.classList.contains('hidden');
   }
@@ -159,34 +236,49 @@ export class Hud {
   setNotch(n: Notch): void {
     this.notchEls.forEach((e, i) => e.classList.toggle('active', i === n));
     this.notchLabel.textContent = NOTCH_LABELS[n];
-    // One frame of shake on the lever only.
-    this.lever.classList.remove('kick');
-    void this.lever.offsetWidth;
-    this.lever.classList.add('kick');
+    restart(this.lever, 'kick'); // 1 frame, 1 px, on the lever only
   }
 
   setDrive(r: DriveReadouts): void {
     this.speed.textContent =
       r.speedKmh < 1 && r.speedKmh > 0 ? '<1' : String(Math.round(r.speedKmh));
-    this.dist.textContent = r.toMarkM === null ? '' : `Mark in ${Math.round(r.toMarkM)} m`;
-    this.guideLine.textContent = r.guide ?? '';
-    this.guideLine.style.opacity = String(r.guideAlpha);
     const d = r.dueInS;
-    this.clock.textContent = d >= 0 ? `Arrive in ${d.toFixed(1)} s` : `Late ${fmtS(-d)}`;
+    this.clock.textContent = d >= 0 ? `ARRIVE ${d.toFixed(1)} s` : `LATE ${fmtS(-d)}`;
     this.clock.classList.toggle('warn', d < 5);
     this.slip.classList.toggle('hidden', !r.slipping);
+    this.guideLine.textContent = r.guide ?? '';
+    this.guideLine.style.opacity = String(r.guideAlpha);
+  }
+
+  setStrip(s: StripState): void {
+    const R = s.rangeM;
+    const place = (e: HTMLElement, from: number, to: number) => {
+      const a = pct(from, R);
+      e.style.left = `${a}%`;
+      e.style.width = `${Math.max(0, pct(to, R) - a)}%`;
+    };
+    place(this.strip.platform, s.platformFromM, s.platformToM);
+    place(this.strip.train, s.trainFromM, s.trainToM);
+    this.strip.mark.style.left = `${pct(s.markM, R)}%`;
+    if (s.zone && s.zoneAlpha > 0.01) {
+      place(this.strip.zone, s.zone.fromM, s.zone.toM);
+      this.strip.zone.style.opacity = String(s.zoneAlpha);
+      this.strip.zone.classList.remove('hidden');
+    } else {
+      this.strip.zone.classList.add('hidden');
+    }
   }
 
   setRun(info: RunInfo): void {
-    this.runLine.textContent = `Stop ${info.stopIndex + 1}/${info.stopCount} · ${info.total} pts`;
+    this.runLine.textContent = `STOP ${info.stopIndex + 1}/${info.stopCount}  ${info.total} PTS`;
     this.mult.textContent = `×${info.mult}`;
     this.mult.classList.toggle('mult-hot', info.mult > 1);
+    this.mult.classList.toggle('mult-stake', info.stake && info.mult > 1);
   }
 
   bumpMult(broken: boolean): void {
     this.mult.classList.remove('mult-bump', 'mult-break');
-    void this.mult.offsetWidth;
-    this.mult.classList.add(broken ? 'mult-break' : 'mult-bump');
+    restart(this.mult, broken ? 'mult-break' : 'mult-bump');
   }
 
   showBoard(stop: Stop, mod: Modifier, index: number, count: number, atStake: number): void {
@@ -200,7 +292,7 @@ export class Hud {
     el('span', 'mod-label', m, mod.label);
     if (stop.conditions.gradientPermil !== 0) {
       const g = stop.conditions.gradientPermil;
-      el('div', 'board-grade', b, g < 0 ? `Downhill ${-g}‰` : `Uphill ${g}‰`);
+      el('div', 'board-grade', b, g < 0 ? `DOWNHILL ${-g}‰` : `UPHILL ${g}‰`);
     }
     if (atStake > 1) el('div', 'board-stake', b, `×${atStake} AT STAKE`);
     b.classList.remove('hidden');
@@ -211,21 +303,22 @@ export class Hud {
   }
 
   flash(): void {
-    this.flashEl.classList.remove('flash-on');
-    void this.flashEl.offsetWidth;
-    this.flashEl.classList.add('flash-on');
+    restart(this.flashEl, 'flash-on');
   }
 
+  /** The cm offset ticking up in the scene. */
   showOffset(text: string): void {
     this.offset.textContent = text;
     this.offset.classList.remove('hidden');
   }
 
-  showTier(tier: Tier, near: string | null): void {
+  /** Tier and cm slam down with a squash (GREAT or better gets the big one). */
+  slamTier(tier: Tier, near: string | null, big: boolean): void {
     this.tierEl.replaceChildren();
-    el('div', `tier-word tier-${tier.toLowerCase()}`, this.tierEl, tier);
-    if (near) el('div', 'tier-near', this.tierEl, near);
+    el('div', `tier-word tier-${tier.toLowerCase()} ${big ? 'slam-big' : 'slam'}`, this.tierEl, tier);
+    if (near) el('div', 'near', this.tierEl, near);
     this.tierEl.classList.remove('hidden');
+    if (big) restart(this.offset, 'squash');
   }
 
   showBanner(title: string, sub: string): void {
@@ -235,82 +328,195 @@ export class Hud {
     this.banner.classList.remove('hidden');
   }
 
-  showStopResult(args: {
+  /** Attendant's call, positioned in CSS px over the scene. */
+  showCall(x: number, y: number): void {
+    this.call.style.left = `${Math.round(x)}px`;
+    this.call.style.top = `${Math.round(y)}px`;
+    this.call.classList.remove('hidden');
+  }
+
+  showNewBest(improvement: string | null): void {
+    this.best.replaceChildren();
+    el('div', 'newbest-word', this.best, 'NEW BEST!');
+    if (improvement) el('div', 'newbest-sub', this.best, improvement);
+    this.best.classList.remove('hidden');
+  }
+
+  toast(text: string): void {
+    this.toastEl.textContent = text;
+    this.toastEl.classList.remove('hidden');
+    restart(this.toastEl, 'toast-on');
+    this.later(1800, () => this.toastEl.classList.add('hidden'));
+  }
+
+  // ---- result cards ----
+
+  showStopResult(a: {
     stop: Stop;
+    index: number;
+    count: number;
     score: StopScore;
     mult: number;
     guide: string | null;
+    compare: StopComparison;
     isLast: boolean;
-    run: RunTotal;
   }): void {
-    const { stop, score: sc, mult, guide, isLast, run } = args;
-    const b = this.result;
-    b.replaceChildren();
-    el('div', 'result-station', b, `${stop.nameJa} ${stop.name}`);
-    el('div', `result-tier tier-${sc.tier.toLowerCase()}`, b, sc.tier);
+    const { score: sc } = a;
+    const r = this.result;
+    r.replaceChildren();
+    const card = el('div', 'card', r);
+    el('div', 'card-head', card, `STOP ${a.index + 1}/${a.count}  ${a.stop.nameJa} ${a.stop.name}`);
+
+    el('div', `stamp tier-bg-${sc.tier.toLowerCase()}`, card, sc.tier);
     const near = nearMissText(sc);
-    if (near) el('div', 'result-near', b, near);
+    if (near) el('div', 'near', card, near);
     if (sc.timeCapped) {
       el(
         'div',
-        'result-note',
-        b,
-        sc.lateS > 5 ? 'More than 5 s late: capped at OK.' : 'Outside ±1 s: capped at GOOD.',
+        'card-note',
+        card,
+        sc.lateS > 5 ? 'MORE THAN 5 s LATE: CAPPED AT OK' : 'OUTSIDE ±1 s: CAPPED AT GOOD',
       );
     }
-
-    const rows: [string, string][] = [
-      ['Stop', sc.fails.includes('overrun') ? 'Overrun' : fmtCm(sc.offsetCm)],
-      ['Arrival', fmtS(sc.lateS)],
-      ['Comfort', sc.fell ? 'Passengers fell' : `${sc.comfort}%`],
-    ];
-    if (sc.slipS > 0) rows.push(['Wheel slip', `${sc.slipS.toFixed(1)} s`]);
-    if (guide) rows.push(['Guide', guide]);
-    for (const [label, value] of rows) {
-      const r = el('div', 'result-row', b);
-      el('span', 'result-label', r, label);
-      el('span', 'result-value', r, value);
+    if (a.compare.newBest) {
+      const nb = el('div', 'card-best', card);
+      el('div', 'card-best-word', nb, 'NEW BEST!');
+      if (a.compare.improvement) el('div', '', nb, a.compare.improvement);
     }
-    const pts = el('div', 'result-row result-points', b);
-    el('span', 'result-label', pts, 'Points');
-    el(
-      'span',
-      'result-value',
-      pts,
-      `${sc.basePoints} + ${sc.comfortBonus} comfort ×${mult} = ${sc.points * mult}`,
+
+    const stats = el('div', 'stats', card);
+    const stat = (label: string, cls = '') => {
+      const s = el('div', 'stat', stats);
+      el('div', 'stat-label', s, label);
+      return el('div', `stat-value ${cls}`, s);
+    };
+    const dist = stat('STOP', 'stat-big');
+    const time = stat('ARRIVAL');
+    const comfortBox = stat('COMFORT');
+
+    if (sc.fails.includes('overrun')) dist.textContent = 'OVERRUN';
+    else {
+      const sign = sc.offsetCm < 0 ? -1 : 1;
+      this.countUp(dist, Math.abs(sc.offsetCm), 600, (v) => fmtCm(sign * Math.round(v)));
+    }
+    const lateSign = sc.lateS < 0 ? -1 : 1;
+    this.later(250, () =>
+      this.countUp(time, Math.abs(sc.lateS), 450, (v) => fmtS((lateSign * Math.round(v * 10)) / 10)),
     );
-    if (sc.comfort < 70 && !sc.fell && sc.tier !== 'MISS') {
-      el('div', 'result-hint', b, 'Ease the notches down just before you stop (B5 → B3 → B1).');
-    }
-
-    if (isLast) {
-      const sum = el('div', 'run-summary', b);
-      run.perStop.forEach((p, i) => {
-        el('div', 'run-row', sum, `Stop ${i + 1}: ${p.points} ×${p.mult} = ${p.total}`);
-      });
-      el('div', 'run-total', sum, `TOTAL ${run.total}`);
-    }
-
-    const btns = el('div', 'result-buttons', b);
-    if (isLast) {
-      el('button', 'btn-primary', btns, 'Run again').addEventListener('click', () =>
-        this.h.onRunAgain(),
-      );
+    if (sc.fell) {
+      comfortBox.textContent = 'PASSENGERS FELL';
+      comfortBox.classList.add('bad-text');
     } else {
-      el('button', 'btn-primary', btns, 'Next stop').addEventListener('click', () =>
-        this.h.onNext(),
-      );
+      const meter = el('div', 'meter', comfortBox);
+      const lit = Math.round(sc.comfort / 10);
+      const level = sc.comfort >= 70 ? 'good' : sc.comfort >= 40 ? 'mid' : 'bad';
+      for (let i = 0; i < 10; i++) {
+        const cell = el('i', '', meter);
+        if (i < lit) this.later(500 + i * 40, () => cell.classList.add('on', level));
+      }
     }
-    el('button', 'btn-secondary', btns, 'Retry stop').addEventListener('click', () =>
+
+    if (a.guide) el('div', 'card-small', card, `GUIDE  ${a.guide}`);
+    const pts = el('div', 'card-points', card);
+    this.later(700, () =>
+      this.countUp(
+        pts,
+        sc.points * a.mult,
+        600,
+        (v) => `${sc.basePoints} + ${sc.comfortBonus} ×${a.mult} = ${Math.round(v)}`,
+      ),
+    );
+    el('div', 'card-compare', card, a.compare.line);
+    if (sc.comfort < 70 && !sc.fell && sc.tier !== 'MISS') {
+      el('div', 'card-small', card, 'EASE THE NOTCHES DOWN JUST BEFORE YOU STOP: B5 → B3 → B1');
+    }
+
+    const btns = el('div', 'buttons', card);
+    const primary = el('button', 'btn btn-primary', btns, a.isLast ? 'RUN RESULT' : 'NEXT STOP');
+    primary.addEventListener('click', () => (a.isLast ? this.h.onShowRun() : this.h.onNext()));
+    el('button', 'btn btn-secondary', btns, 'RETRY').addEventListener('click', () =>
       this.h.onRetryStop(),
     );
-    b.classList.remove('hidden');
+    r.classList.remove('hidden');
+    r.scrollTop = 0;
+  }
+
+  showRunResult(a: {
+    stops: { stop: Stop; score: StopScore | null }[];
+    run: RunTotal;
+    peakMult: number;
+    grade: Grade;
+    compare: RunComparison | null;
+  }): void {
+    const r = this.result;
+    r.replaceChildren();
+    const card = el('div', 'card', r);
+    el('div', 'card-head', card, 'RUN COMPLETE  YAMANOTE');
+
+    const squares = el('div', 'squares', card);
+    a.stops.forEach(({ stop, score }, i) => {
+      const cell = el('div', 'square-cell', squares);
+      const t = score ? score.tier : 'MISS';
+      const sq = el('div', `square tier-bg-${t.toLowerCase()}`, cell, t.charAt(0));
+      sq.style.animationDelay = `${i * 120}ms`;
+      el('div', 'square-label', cell, stop.nameJa);
+      el(
+        'div',
+        'square-label',
+        cell,
+        score ? (score.fails.includes('overrun') ? 'OVERRUN' : fmtCm(score.offsetCm)) : '-',
+      );
+    });
+
+    const totalRow = el('div', 'run-total-row', card);
+    const total = el('div', 'run-total', totalRow);
+    const grade = el('div', `grade hidden`, totalRow, a.grade);
+    el('div', 'card-small', card, `PEAK MULTIPLIER ×${a.peakMult}`);
+    a.run.perStop.forEach((p, i) => {
+      el('div', 'card-small', card, `STOP ${i + 1}  ${p.points} ×${p.mult} = ${p.total}`);
+    });
+    this.countUp(total, a.run.total, 1200, (v) => String(Math.round(v)));
+    this.later(1300, () => {
+      grade.classList.remove('hidden');
+      restart(grade, 'slam-big');
+      this.h.sfx.stampThud();
+    });
+    if (a.compare?.newBest) {
+      const nb = el('div', 'card-best', card);
+      el('div', 'card-best-word', nb, 'NEW BEST RUN!');
+      if (a.compare.improvement) el('div', '', nb, a.compare.improvement);
+    } else if (a.compare) {
+      el('div', 'card-compare', card, a.compare.line);
+    }
+
+    const btns = el('div', 'buttons', card);
+    el('button', 'btn btn-primary', btns, 'PLAY AGAIN').addEventListener('click', () =>
+      this.h.onRunAgain(),
+    );
+    el('button', 'btn btn-secondary', btns, 'SHARE').addEventListener('click', () =>
+      this.h.onShare(),
+    );
+    r.classList.remove('hidden');
+    r.scrollTop = 0;
   }
 
   reset(): void {
-    for (const e of [this.tierEl, this.offset, this.banner, this.result, this.board]) {
+    for (const t of this.timeouts) window.clearTimeout(t);
+    for (const f of this.frames) window.cancelAnimationFrame(f);
+    this.timeouts = [];
+    this.frames = [];
+    for (const e of [
+      this.tierEl,
+      this.offset,
+      this.banner,
+      this.result,
+      this.board,
+      this.call,
+      this.best,
+    ]) {
       e.classList.add('hidden');
     }
+    this.offset.classList.remove('squash');
     this.flashEl.classList.remove('flash-on');
     this.setNotch(0);
   }

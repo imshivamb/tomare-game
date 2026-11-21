@@ -1,3 +1,14 @@
+import {
+  compareRun,
+  compareStop,
+  recordRun,
+  recordStop,
+  type Progress,
+  type RunComparison,
+  type StopComparison,
+  type StopRecord,
+} from '../shared/progress';
+import type { InputLog } from '../shared/sim/replay';
 import { resolveStop, STAGE1_ROUTE } from '../shared/sim/route';
 import { multipliers, runTotal, type RunTotal, type StopScore } from '../shared/sim/score';
 import type { Stop, StopDef } from '../shared/sim/stop';
@@ -10,7 +21,11 @@ export class RunState {
   /** Finished attempts per stop, across retries and runs. The ghost appears from the 2nd attempt. */
   attempts: number[];
 
-  constructor(private readonly defs: readonly StopDef[] = STAGE1_ROUTE) {
+  constructor(
+    public progress: Progress,
+    private readonly save: (p: Progress) => void,
+    private readonly defs: readonly StopDef[] = STAGE1_ROUTE,
+  ) {
     this.results = defs.map(() => null);
     this.attempts = defs.map(() => 0);
   }
@@ -39,9 +54,35 @@ export class RunState {
     return multipliers(this.results.slice(0, i).map((r) => (r ? r.tier : null)))[i] ?? 1;
   }
 
-  record(score: StopScore): void {
+  /** Your best drive at the current stop (for the "your best" ghost), if any. */
+  bestAt(i = this.index): StopRecord | null {
+    const def = this.defs[i];
+    return def ? (this.progress.stops[def.id]?.best ?? null) : null;
+  }
+
+  /** Records a finished stop; compares it to your bests first. Saves progress. */
+  record(score: StopScore, log: InputLog): { stop: StopComparison; run: RunComparison | null } {
     this.results[this.index] = score;
     this.attempts[this.index] = (this.attempts[this.index] ?? 0) + 1;
+    const id = this.stop().id;
+    const h = this.progress.stops[id];
+    const stop = compareStop(score, h);
+    const stops = { ...this.progress.stops, [id]: recordStop(h, score, log) };
+    let run: RunComparison | null = null;
+    let runH = this.progress.run;
+    if (this.isLast && this.results.every((r) => r !== null)) {
+      const total = this.total().total;
+      run = compareRun(total, runH);
+      runH = recordRun(runH, total);
+    }
+    this.progress = { ...this.progress, stops, run: runH };
+    this.save(this.progress);
+    return { stop, run };
+  }
+
+  /** Highest multiplier reached in this run. */
+  peakMult(): number {
+    return Math.max(...this.total().perStop.map((p) => p.mult));
   }
 
   total(): RunTotal {

@@ -303,6 +303,25 @@ export class Sound {
     this.tone(t + 0.1, 'triangle', 1175, 1175, 0.35, 0.2);
   }
 
+  /** Soft tick for counters counting up. */
+  countTick(): void {
+    this.burst(this.now(), 0.02, 'bandpass', 4200, 8, 0.35);
+  }
+
+  /** NEW BEST: a bright rising run, then a held chord. */
+  newBest(): void {
+    const t = this.now() + 0.05;
+    const run = [523.3, 659.3, 784, 1046.5]; // C5 E5 G5 C6
+    run.forEach((f, i) => this.tone(t + i * 0.07, 'triangle', f, f, 0.3, 0.2));
+    for (const f of [1046.5, 1318.5, 1568]) this.tone(t + 0.3, 'triangle', f, f, 1.1, 0.12);
+    this.burst(t + 0.3, 0.4, 'highpass', 7000, 0.7, 0.12);
+  }
+
+  /** Overrun: a heavy rumble under the scratch. */
+  rumble(): void {
+    this.burst(this.now(), 0.6, 'lowpass', 140, 0.8, 0.9);
+  }
+
   /** Low thud for a fail banner. */
   thud(): void {
     this.tone(this.now(), 'sine', 120, 45, 0.3, 0.6);

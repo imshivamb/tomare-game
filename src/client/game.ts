@@ -1,46 +1,96 @@
 import * as Phaser from 'phaser';
 import { AUTO, Game } from 'phaser';
+import { scorecard } from '../shared/progress';
+import { applyCssTokens } from '../shared/theme';
 import { Sound } from './audio';
 import { RunState } from './run';
 import { Boot } from './scenes/Boot';
 import { Drive } from './scenes/Drive';
+import { loadProgress, saveProgress } from './storage';
 import { Hud } from './ui';
 
-function start(): void {
+/**
+ * Pixel scaling: the game renders in art pixels and the canvas is scaled by a whole number.
+ * Landscape: the scene fills the screen, view about 260 art px wide or more.
+ * Portrait phones: a ~180–200 art px crop at 2x on top, the HUD below it.
+ */
+const LANDSCAPE_MIN_W = 260;
+const LANDSCAPE_MIN_H = 125;
+const PORTRAIT_CROP_W = 180;
+/** Share of the screen height the scene gets on portrait phones. */
+const PORTRAIT_SCENE = 0.46;
+
+export type Layout = { k: number; artW: number; artH: number; portrait: boolean };
+
+export function computeLayout(w: number, h: number): Layout {
+  const portrait = h > w;
+  if (portrait) {
+    const k = Math.max(1, Math.floor(w / PORTRAIT_CROP_W));
+    return { k, artW: Math.floor(w / k), artH: Math.floor((h * PORTRAIT_SCENE) / k), portrait };
+  }
+  const k = Math.max(1, Math.floor(Math.min(w / LANDSCAPE_MIN_W, h / LANDSCAPE_MIN_H)));
+  return { k, artW: Math.ceil(w / k), artH: Math.ceil(h / k), portrait };
+}
+
+async function start(): Promise<void> {
   const app = document.getElementById('app');
-  if (!app) return;
+  const container = document.getElementById('game-container');
+  if (!app || !container) return;
+  applyCssTokens(document.documentElement);
 
   const sound = new Sound();
-  const drive = new Drive(sound, new RunState());
+  const run = new RunState(loadProgress(), saveProgress);
+  const drive = new Drive(sound, run);
   const hud = new Hud(app, {
     onNotch: (n) => drive.setLever(n),
     onNext: () => drive.nextStop(),
     onRetryStop: () => drive.retryStop(),
+    onShowRun: () => drive.showRunResult(),
     onRunAgain: () => drive.runAgain(),
+    onShare: () => {
+      const text = scorecard('Yamanote', run.results, run.total().total);
+      void copy(text).then((ok) => hud.toast(ok ? 'SCORECARD COPIED' : 'COPY FAILED'));
+    },
     onMuteToggle: () => {
       sound.setMuted(!sound.isMuted);
       return sound.isMuted;
     },
     onFirstInput: () => sound.unlock(),
+    sfx: { countTick: () => sound.countTick(), stampThud: () => sound.stampThud() },
   });
   drive.attachHud(hud);
 
-  const config: Phaser.Types.Core.GameConfig = {
+  // The pixel font must be ready before anything measures text.
+  try {
+    await document.fonts.load('16px "DotGothic16"');
+  } catch {
+    // Falls back to the next font in the stack.
+  }
+
+  let layout = computeLayout(window.innerWidth, window.innerHeight);
+  const game = new Game({
     type: AUTO,
     parent: 'game-container',
     pixelArt: true,
     roundPixels: true,
-    scale: {
-      mode: Phaser.Scale.RESIZE,
-      width: 480,
-      height: 270,
-    },
+    scale: { mode: Phaser.Scale.NONE, width: layout.artW, height: layout.artH, zoom: layout.k },
     scene: [Boot, drive],
+  });
+
+  const apply = () => {
+    layout = computeLayout(window.innerWidth, window.innerHeight);
+    document.body.classList.toggle('portrait', layout.portrait);
+    app.style.setProperty('--scene-h', `${layout.artH * layout.k}px`);
+    container.style.height = `${layout.artH * layout.k}px`;
+    game.scale.setZoom(layout.k);
+    game.scale.resize(layout.artW, layout.artH);
+    drive.setLayout(layout);
   };
-  new Game(config);
+  apply();
+  window.addEventListener('resize', apply);
 
   // Keyboard backup: W/↑ releases one notch, S/↓ adds one, Space = EB,
-  // Enter = next stop / run again, R = retry this stop.
+  // Enter = next stop / run result / play again, R = retry this stop.
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     switch (e.code) {
@@ -56,7 +106,7 @@ function start(): void {
         drive.emergency();
         break;
       case 'Enter':
-        if (drive.resultShown) drive.advance();
+        drive.advance();
         break;
       case 'KeyR':
         drive.retryStop();
@@ -68,4 +118,26 @@ function start(): void {
   });
 }
 
-document.addEventListener('DOMContentLoaded', start);
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Older webviews: a hidden textarea and execCommand.
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => void start());
