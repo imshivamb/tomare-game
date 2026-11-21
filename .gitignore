@@ -1,0 +1,7 @@
+node_modules
+.DS_Store
+dist
+.env
+# art pipeline
+tools/art/.venv
+__pycache__
