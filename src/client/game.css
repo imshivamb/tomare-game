@@ -258,7 +258,7 @@ body {
 /* Photo-finish cm counter and tier word */
 .offset {
   position: absolute;
-  top: 14%;
+  top: max(14%, 190px);
   left: 0;
   right: 96px;
   text-align: center;
@@ -269,7 +269,7 @@ body {
 }
 .tier {
   position: absolute;
-  top: 28%;
+  top: max(28%, 250px);
   left: 0;
   right: 96px;
   text-align: center;
