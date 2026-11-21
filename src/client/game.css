@@ -1,17 +1,203 @@
+/* Stage 1: deliberately plain overlay. ART.md styling (paper cards, LED board, tokens) comes later. */
+html,
 body {
   margin: 0;
   padding: 0;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #0f0f0f;
+  background: #222;
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
 }
 
 #app {
+  position: relative;
   width: 100%;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
 #game-container {
   width: 100%;
   height: 100%;
+}
+
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hud button,
+.lever {
+  pointer-events: auto;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Readouts, top left */
+.readouts {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.6);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+.readout-speed .big {
+  font-size: 40px;
+  font-weight: 700;
+}
+.readout-speed .unit {
+  font-size: 14px;
+}
+
+.mute {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  padding: 4px 8px;
+}
+
+/* Brake lever, right edge, thumb sized */
+.lever {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 76px;
+  height: min(85vh, 540px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(0, 0, 0, 0.55);
+  border: 2px solid #999;
+  touch-action: none;
+  cursor: ns-resize;
+}
+.notch {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+  border-bottom: 1px solid #555;
+  color: #bbb;
+}
+.notch:last-child {
+  border-bottom: none;
+}
+.notch-eb {
+  color: #f88;
+}
+.notch.active {
+  background: #eee;
+  color: #111;
+}
+.notch-eb.active {
+  background: #d33;
+  color: #fff;
+}
+
+/* Photo-finish cm counter */
+.photo {
+  position: absolute;
+  top: 18%;
+  left: 0;
+  right: 96px;
+  text-align: center;
+  font-size: min(64px, 14vw);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 3px 3px 0 #000;
+}
+
+/* Fail banner */
+.banner {
+  position: absolute;
+  top: 36%;
+  left: 0;
+  right: 96px;
+  text-align: center;
+  background: rgba(0, 0, 0, 0.75);
+  padding: 10px;
+}
+.banner-title {
+  font-size: 32px;
+  font-weight: 800;
+  color: #f66;
+}
+.banner-sub {
+  font-size: 16px;
+}
+
+/* Result card */
+.result {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: min(92vw, 420px);
+  background: #f4f4f4;
+  color: #111;
+  padding: 14px 16px 16px;
+  pointer-events: auto;
+}
+.result-station {
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+.result-medal {
+  font-size: 22px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+.medal-gold {
+  color: #b8860b;
+}
+.medal-silver {
+  color: #777;
+}
+.result-row {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px solid #ccc;
+  font-variant-numeric: tabular-nums;
+}
+.result-pts {
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.result-total {
+  border-bottom: none;
+  font-size: 18px;
+  font-weight: 700;
+}
+.result-hint {
+  margin-top: 6px;
+  font-size: 14px;
+  color: #444;
+}
+.retry {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 16px;
+  font-size: 28px;
+  font-weight: 800;
+  background: #222;
+  color: #fff;
+  border: none;
+  cursor: pointer;
 }

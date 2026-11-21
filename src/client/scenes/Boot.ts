@@ -1,4 +1,5 @@
 import { Scene } from 'phaser';
+import { SPRITES, THEMED, THEMES, assetUrl, themedKey } from '../art';
 
 export class Boot extends Scene {
   constructor() {
@@ -6,13 +7,13 @@ export class Boot extends Scene {
   }
 
   preload() {
-    //  The Boot Scene is typically used to load in any assets you require for your Preloader, such as a game logo or background.
-    //  The smaller the file size of the assets, the better, as the Boot Scene itself has no preloader.
-
-    this.load.image('background', '../assets/bg.png');
+    for (const s of Object.values(SPRITES)) this.load.image(s.key, assetUrl(s.file));
+    for (const base of Object.values(THEMED)) {
+      for (const t of THEMES) this.load.image(themedKey(base, t), assetUrl(`${themedKey(base, t)}.png`));
+    }
   }
 
   create() {
-    this.scene.start('Preloader');
+    this.scene.start('Drive');
   }
 }
