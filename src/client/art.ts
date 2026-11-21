@@ -14,7 +14,30 @@ export const SPRITES = {
   trainLead: { key: 'train-lead', file: 'train-lead-car.png' },
   trainCar: { key: 'train-car', file: 'train-car.png' },
   stopMark: { key: 'stop-mark', file: 'stop-mark.png' },
+  strap: { key: 'strap', file: 'strap.png' },
+  attendantStand: { key: 'attendant-stand', file: 'attendant-stand.png' },
+  attendantPoint: { key: 'attendant-point', file: 'attendant-pointing.png' },
+  salaryman: { key: 'p-salaryman', file: 'passenger-salaryman.png' },
+  salarymanLean: { key: 'p-salaryman-lean', file: 'passenger-salaryman-lean.png' },
+  student: { key: 'p-student', file: 'passenger-student.png' },
+  studentLean: { key: 'p-student-lean', file: 'passenger-student-lean.png' },
+  grandma: { key: 'p-grandma', file: 'passenger-grandma.png' },
+  grandmaLean: { key: 'p-grandma-lean', file: 'passenger-grandma-lean.png' },
+  tourist: { key: 'p-tourist', file: 'passenger-tourist.png' },
+  touristLean: { key: 'p-tourist-lean', file: 'passenger-tourist-lean.png' },
 } as const;
+
+/** Waiting passengers behind the yellow line: stand + lean frame, x offset from the mark (px), sway. */
+export const PLATFORM_CREW = [
+  { stand: SPRITES.student.key, lean: SPRITES.studentLean.key, dx: -150, wobble: 0.9 },
+  { stand: SPRITES.salaryman.key, lean: SPRITES.salarymanLean.key, dx: -112, wobble: 1 },
+  { stand: SPRITES.grandma.key, lean: SPRITES.grandmaLean.key, dx: -66, wobble: 1.6 },
+  { stand: SPRITES.tourist.key, lean: SPRITES.touristLean.key, dx: -30, wobble: 1.2 },
+] as const;
+
+/** Strap pivots in car-local px (top of the window band), skipping windows hidden by doors. */
+export const STRAP_X = [10, 31, 50, 71, 90, 111, 130] as const;
+export const STRAP_Y = 13;
 
 /** Per-theme tiles, keyed `${base}-${theme}`. */
 export const THEMED = {
@@ -42,6 +65,17 @@ export const FILL = {
   night: { skyTop: 0x141a33, ground: 0x34333b },
 } as const satisfies Record<Theme, { skyTop: number; ground: number }>;
 
+/** Effect colours (tokens.json: ink-900, lamp-300, tactile-400, mark-500, paper-100). */
+export const FX = {
+  dim: 0x1b1d2a,
+  guide: 0xffe39a,
+  spark: 0xffe39a,
+  sparkHot: 0xf2c230,
+  guideMiss: 0xf07b2c,
+  callText: '#1b1d2a',
+  callBg: '#f4efe4',
+} as const;
+
 /** World layout in art pixels, matching tools/art (gen.compose / layers.py). */
 export const LAYOUT = {
   /** Art pixels per metre: a 160 px car is a 20 m car. */
@@ -57,6 +91,13 @@ export const LAYOUT = {
   carW: 160,
   /** Gap between cars, px. */
   carGap: 2,
-  /** Judged door centre on the lead car (ART.md: door centres 22, 62, 102, 142). */
+  /** Judged door centre on the lead car (door centres 22, 62, 102, 142). */
   judgedDoorX: 102,
+  /** Passengers' feet on the platform. */
+  feetY: 204,
+  /** Ghost train runs on the next track: this many px higher, behind the real one. */
+  ghostDy: -7,
+  /** Wheel centres, car-local px, for sparks. */
+  wheelX: [21, 31, 129, 139],
+  wheelY: 41,
 } as const;

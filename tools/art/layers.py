@@ -116,6 +116,27 @@ def stop_mark(col):
     return im
 
 
+def attendant_stand():
+    """Standing frame: the pointing sprite with the arm lowered (arm pixels removed, outline closed)."""
+    rows, legend = gen.ATTENDANT
+    rows = list(rows)
+    for y in (8, 9, 10):
+        r = list(rows[y])
+        for x in range(9, len(r)):
+            r[x] = '.'
+        r[8] = 'o'
+        rows[y] = ''.join(r)
+    return gen.from_map(rows, legend)
+
+
+def strap():
+    """Hanging strap seen through a train window, 3 x 6: strap then a hand ring. Pivot at the top centre."""
+    im = Image.new('RGBA', (3, 6)); d = ImageDraw.Draw(im)
+    d.line([1, 0, 1, 2], fill=C['ink-700'])
+    d.rectangle([0, 3, 2, 5], outline=C['paper-100'])
+    return im
+
+
 if __name__ == '__main__':
     for t in THEMES:
         col = theme_col(t)
@@ -125,4 +146,6 @@ if __name__ == '__main__':
         ground(col).save(f'{OUT}/ground-{t}.png')
         platform_end(col).save(f'{OUT}/platform-end-{t}.png')
     stop_mark(theme_col('day')).save(f'{OUT}/stop-mark.png')
+    attendant_stand().save(f'{OUT}/attendant-stand.png')
+    strap().save(f'{OUT}/strap.png')
     print('ok')

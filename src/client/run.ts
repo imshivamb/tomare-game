@@ -1,0 +1,64 @@
+import { resolveStop, STAGE1_ROUTE } from '../shared/sim/route';
+import { multipliers, runTotal, type RunTotal, type StopScore } from '../shared/sim/score';
+import type { Stop, StopDef } from '../shared/sim/stop';
+
+/** Client-side state of the 3-stop run: which stop, results so far, attempts (for the pace ghost). */
+export class RunState {
+  private readonly stops: (Stop | undefined)[] = [];
+  index = 0;
+  results: (StopScore | null)[];
+  /** Finished attempts per stop, across retries and runs. The ghost appears from the 2nd attempt. */
+  attempts: number[];
+
+  constructor(private readonly defs: readonly StopDef[] = STAGE1_ROUTE) {
+    this.results = defs.map(() => null);
+    this.attempts = defs.map(() => 0);
+  }
+
+  get count(): number {
+    return this.defs.length;
+  }
+
+  get isLast(): boolean {
+    return this.index === this.defs.length - 1;
+  }
+
+  /** Resolved lazily: each stop's ideal drive is computed the first time it is needed. */
+  stop(i = this.index): Stop {
+    const cached = this.stops[i];
+    if (cached) return cached;
+    const def = this.defs[i];
+    if (!def) throw new Error(`no stop ${i}`);
+    const s = resolveStop(def);
+    this.stops[i] = s;
+    return s;
+  }
+
+  /** Multiplier in force for stop i, from the stops before it. */
+  multFor(i = this.index): number {
+    return multipliers(this.results.slice(0, i).map((r) => (r ? r.tier : null)))[i] ?? 1;
+  }
+
+  record(score: StopScore): void {
+    this.results[this.index] = score;
+    this.attempts[this.index] = (this.attempts[this.index] ?? 0) + 1;
+  }
+
+  total(): RunTotal {
+    return runTotal(this.results);
+  }
+
+  /** Points banked so far (stops before the current one). */
+  banked(): number {
+    return runTotal(this.results.slice(0, this.index)).total;
+  }
+
+  next(): void {
+    if (this.index < this.defs.length - 1) this.index++;
+  }
+
+  restart(): void {
+    this.index = 0;
+    this.results = this.defs.map(() => null);
+  }
+}

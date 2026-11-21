@@ -1,22 +1,34 @@
 /**
- * Placeholder sound, all generated with WebAudio: motor whine, brake hiss, notch click, door chime.
- * Client-only (Math.random is fine here; nothing in this file affects the sim).
+ * Placeholder sound, generated with WebAudio. Mostly filtered noise; the only steady tone is the low
+ * motor hum (60–180 Hz). Client-only: Math.random here never touches the sim.
  */
+
+type Loop = { out: GainNode; filter: BiquadFilterNode };
 
 type Nodes = {
   ctx: AudioContext;
   master: GainNode;
-  motorA: OscillatorNode;
-  motorB: OscillatorNode;
-  motorFilter: BiquadFilterNode;
-  motorGain: GainNode;
-  rumbleGain: GainNode;
-  hissFilter: BiquadFilterNode;
-  hissGain: GainNode;
   noise: AudioBuffer;
+  motorTone: OscillatorNode;
+  motorToneGain: GainNode;
+  motorNoise: Loop;
+  hiss: Loop;
+  screech: Loop;
+  screech2: Loop;
+  slip: Loop;
+  slipLfoGain: GainNode;
 };
 
-const MASTER = 0.6;
+const MASTER = 0.7;
+
+export type SoundFrame = {
+  speedKmh: number;
+  /** Felt brake force, 0..1 of EB. */
+  brake: number;
+  /** 0 above 15 km/h → 1 at standstill. */
+  tension: number;
+  slipping: boolean;
+};
 
 export class Sound {
   private n: Nodes | null = null;
@@ -37,66 +49,62 @@ export class Sound {
     master.gain.value = this.muted ? 0 : MASTER;
     master.connect(ctx.destination);
 
-    // Inverter-style motor whine: two detuned oscillators through a lowpass.
-    const motorFilter = ctx.createBiquadFilter();
-    motorFilter.type = 'lowpass';
-    motorFilter.frequency.value = 1800;
-    motorFilter.Q.value = 4;
-    const motorGain = ctx.createGain();
-    motorGain.gain.value = 0;
-    motorFilter.connect(motorGain).connect(master);
-    const motorA = ctx.createOscillator();
-    motorA.type = 'sawtooth';
-    const motorB = ctx.createOscillator();
-    motorB.type = 'square';
-    const bGain = ctx.createGain();
-    bGain.gain.value = 0.35;
-    motorA.connect(motorFilter);
-    motorB.connect(bGain).connect(motorFilter);
-    motorA.start();
-    motorB.start();
-
-    // Shared white-noise buffer for hiss, rumble and clicks.
     const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 
-    // Wheel rumble: low noise, louder with speed.
-    const rumble = ctx.createBufferSource();
-    rumble.buffer = noise;
-    rumble.loop = true;
-    const rumbleFilter = ctx.createBiquadFilter();
-    rumbleFilter.type = 'lowpass';
-    rumbleFilter.frequency.value = 220;
-    const rumbleGain = ctx.createGain();
-    rumbleGain.gain.value = 0;
-    rumble.connect(rumbleFilter).connect(rumbleGain).connect(master);
-    rumble.start();
+    const loop = (type: BiquadFilterType, freq: number, q: number): Loop => {
+      const src = ctx.createBufferSource();
+      src.buffer = noise;
+      src.loop = true;
+      src.loopStart = Math.random();
+      const filter = ctx.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = freq;
+      filter.Q.value = q;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(filter).connect(gain).connect(master);
+      src.start(0, Math.random());
+      return { out: gain, filter };
+    };
 
-    // Brake hiss: band-passed noise, follows brake force.
-    const hiss = ctx.createBufferSource();
-    hiss.buffer = noise;
-    hiss.loop = true;
-    const hissFilter = ctx.createBiquadFilter();
-    hissFilter.type = 'bandpass';
-    hissFilter.frequency.value = 3200;
-    hissFilter.Q.value = 0.8;
-    const hissGain = ctx.createGain();
-    hissGain.gain.value = 0;
-    hiss.connect(hissFilter).connect(hissGain).connect(master);
-    hiss.start();
+    // Motor: low-passed noise + a quiet low tone that rises with speed.
+    const motorNoise = loop('lowpass', 300, 0.7);
+    const motorTone = ctx.createOscillator();
+    motorTone.type = 'triangle';
+    motorTone.frequency.value = 60;
+    const motorToneGain = ctx.createGain();
+    motorToneGain.gain.value = 0;
+    motorTone.connect(motorToneGain).connect(master);
+    motorTone.start();
+
+    // Air-brake hiss.
+    const hiss = loop('highpass', 2600, 0.5);
+    // Brake screech at low speed: two narrow resonances on noise.
+    const screech = loop('bandpass', 2150, 30);
+    const screech2 = loop('bandpass', 3240, 40);
+    // Wheel slip: a wobbling high squeal.
+    const slip = loop('bandpass', 3700, 18);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 9;
+    const slipLfoGain = ctx.createGain();
+    slipLfoGain.gain.value = 0;
+    lfo.connect(slipLfoGain).connect(slip.filter.frequency);
+    lfo.start();
 
     this.n = {
       ctx,
       master,
-      motorA,
-      motorB,
-      motorFilter,
-      motorGain,
-      rumbleGain,
-      hissFilter,
-      hissGain,
       noise,
+      motorTone,
+      motorToneGain,
+      motorNoise,
+      hiss,
+      screech,
+      screech2,
+      slip,
+      slipLfoGain,
     };
   }
 
@@ -105,48 +113,85 @@ export class Sound {
     if (this.n) this.n.master.gain.setTargetAtTime(m ? 0 : MASTER, this.n.ctx.currentTime, 0.02);
   }
 
-  /** Call every frame. speedKmh 0..~80, brake 0..1 (applied decel / EB decel). */
-  update(speedKmh: number, brake: number, timeScale: number): void {
+  /** Call every frame. */
+  update(f: SoundFrame): void {
     const n = this.n;
     if (!n) return;
     const t = n.ctx.currentTime;
-    const moving = speedKmh > 0.05;
-    // Pitch falls with speed; slow motion drops it a little further for the photo finish.
-    const f = (90 + speedKmh * 9) * (0.75 + 0.25 * timeScale);
-    n.motorA.frequency.setTargetAtTime(f, t, 0.05);
-    n.motorB.frequency.setTargetAtTime(f * 1.503, t, 0.05);
-    n.motorFilter.frequency.setTargetAtTime(600 + speedKmh * 30, t, 0.1);
-    const fade = speedKmh < 4 ? speedKmh / 4 : 1;
-    n.motorGain.gain.setTargetAtTime(moving ? (0.05 + 0.07 * brake) * fade : 0, t, 0.08);
-    n.rumbleGain.gain.setTargetAtTime(moving ? 0.04 + speedKmh * 0.004 : 0, t, 0.1);
-    n.hissGain.gain.setTargetAtTime(moving ? brake * 0.05 : 0, t, 0.1);
+    const moving = f.speedKmh > 0.05;
+    const sp = f.speedKmh > 60 ? 1 : f.speedKmh / 60;
+
+    n.motorTone.frequency.setTargetAtTime(60 + 120 * sp, t, 0.08);
+    n.motorToneGain.gain.setTargetAtTime(moving ? 0.035 * (0.3 + sp) : 0, t, 0.1);
+    n.motorNoise.filter.frequency.setTargetAtTime(220 + 700 * sp, t, 0.1);
+    n.motorNoise.out.gain.setTargetAtTime(moving ? 0.05 + 0.12 * sp : 0, t, 0.1);
+
+    n.hiss.out.gain.setTargetAtTime(moving ? 0.09 * f.brake : 0, t, 0.08);
+
+    const scr = moving && !f.slipping ? f.tension * f.brake * 0.35 : 0;
+    n.screech.out.gain.setTargetAtTime(scr, t, 0.08);
+    n.screech2.out.gain.setTargetAtTime(scr * 0.6, t, 0.08);
+
+    n.slip.out.gain.setTargetAtTime(f.slipping && moving ? 0.5 : 0, t, 0.04);
+    n.slipLfoGain.gain.setTargetAtTime(f.slipping ? 350 : 0, t, 0.05);
   }
 
-  /** Lever notch click. */
-  click(): void {
+  private burst(
+    at: number,
+    dur: number,
+    type: BiquadFilterType,
+    freq: number,
+    q: number,
+    vol: number,
+  ): void {
     const n = this.n;
     if (!n) return;
-    const t = n.ctx.currentTime;
     const src = n.ctx.createBufferSource();
     src.buffer = n.noise;
-    const hp = n.ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 2500;
+    const f = n.ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
     const g = n.ctx.createGain();
-    g.gain.setValueAtTime(0.5, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
-    src.connect(hp).connect(g).connect(n.master);
-    src.start(t, Math.random(), 0.04);
+    g.gain.setValueAtTime(vol, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    src.connect(f).connect(g).connect(n.master);
+    src.start(at, Math.random() * 1.5, dur + 0.02);
+  }
 
+  private tone(
+    at: number,
+    type: OscillatorType,
+    f0: number,
+    f1: number,
+    dur: number,
+    vol: number,
+  ): void {
+    const n = this.n;
+    if (!n) return;
     const o = n.ctx.createOscillator();
-    o.type = 'square';
-    o.frequency.value = 1400;
-    const og = n.ctx.createGain();
-    og.gain.setValueAtTime(0.06, t);
-    og.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
-    o.connect(og).connect(n.master);
-    o.start(t);
-    o.stop(t + 0.03);
+    o.type = type;
+    o.frequency.setValueAtTime(f0, at);
+    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, at + dur);
+    const g = n.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g).connect(n.master);
+    o.start(at);
+    o.stop(at + dur + 0.05);
+  }
+
+  private now(): number {
+    return this.n ? this.n.ctx.currentTime : 0;
+  }
+
+  /** Crisp mechanical clack: a sharp click, a body thump, then the detent settling. */
+  clack(): void {
+    const t = this.now();
+    this.burst(t, 0.018, 'bandpass', 1800, 1.5, 0.9);
+    this.burst(t, 0.045, 'lowpass', 260, 1, 0.8);
+    this.burst(t + 0.028, 0.012, 'bandpass', 3200, 3, 0.35);
   }
 
   /** Air release when the train comes to rest. */
@@ -162,68 +207,104 @@ export class Sound {
     bp.frequency.exponentialRampToValueAtTime(1800, t + 1.2);
     const g = n.ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.25, t + 0.05);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
+    g.gain.exponentialRampToValueAtTime(0.22, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.3);
     src.connect(bp).connect(g).connect(n.master);
-    src.start(t, 0, 1.5);
+    src.start(t, 0, 1.4);
   }
 
-  /** Door chime: an original two-note figure, then a softer echo. */
-  chime(): void {
+  /** Ticking clock: a dry wooden tick (alternating pitch, tick-tock). */
+  clockTick(tock: boolean): void {
+    this.burst(this.now(), 0.03, 'bandpass', tock ? 2300 : 3000, 6, 0.6);
+  }
+
+  /** Stamp thud: a heavy low hit with a papery slap. */
+  stampThud(): void {
+    const t = this.now();
+    this.tone(t, 'sine', 110, 38, 0.25, 0.8);
+    this.burst(t, 0.12, 'lowpass', 500, 0.8, 0.9);
+    this.burst(t, 0.05, 'bandpass', 2400, 1, 0.25);
+  }
+
+  /** Short original station chime: three bell-ish notes, rising. */
+  stationChime(): void {
+    const t = this.now() + 0.15;
+    const notes = [659.3, 830.6, 987.8]; // E5 G#5 B5
+    notes.forEach((f, i) => {
+      this.tone(t + i * 0.16, 'triangle', f, f, 0.9, 0.22);
+      this.tone(t + i * 0.16, 'sine', f * 2, f * 2, 0.4, 0.05);
+    });
+  }
+
+  /** Comedic record scratch: a band of noise swept fast up and down. */
+  scratch(): void {
     const n = this.n;
     if (!n) return;
-    const t0 = n.ctx.currentTime + 0.05;
-    const notes: [number, number, number][] = [
-      [784, 0, 0.22], // G5
-      [622, 0.28, 0.22], // D#5
-      [784, 0.62, 0.1],
-      [622, 0.9, 0.1],
-    ];
-    for (const [freq, at, vol] of notes) {
-      const o = n.ctx.createOscillator();
-      o.type = 'sine';
-      o.frequency.value = freq;
-      const g = n.ctx.createGain();
-      const t = t0 + at;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
-      o.connect(g).connect(n.master);
-      o.start(t);
-      o.stop(t + 1);
+    const t = n.ctx.currentTime;
+    const src = n.ctx.createBufferSource();
+    src.buffer = n.noise;
+    const f = n.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 4;
+    f.frequency.setValueAtTime(500, t);
+    f.frequency.exponentialRampToValueAtTime(2600, t + 0.09);
+    f.frequency.exponentialRampToValueAtTime(400, t + 0.2);
+    f.frequency.exponentialRampToValueAtTime(1800, t + 0.28);
+    f.frequency.exponentialRampToValueAtTime(300, t + 0.42);
+    const g = n.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.9, t + 0.02);
+    g.gain.setValueAtTime(0.9, t + 0.36);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    src.connect(f).connect(g).connect(n.master);
+    src.start(t, 0, 0.5);
+  }
+
+  /** Passenger groan: a falling voice-ish buzz through two vowel formants. */
+  groan(): void {
+    const n = this.n;
+    if (!n) return;
+    const t = n.ctx.currentTime + 0.35;
+    const o = n.ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(190, t);
+    o.frequency.exponentialRampToValueAtTime(105, t + 0.9);
+    const out = n.ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(0.25, t + 0.08);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + 1);
+    for (const [fr, q] of [
+      [600, 5],
+      [1000, 6],
+    ] as const) {
+      const bp = n.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = fr;
+      bp.Q.value = q;
+      o.connect(bp).connect(out);
     }
+    out.connect(n.master);
+    o.start(t);
+    o.stop(t + 1.05);
+  }
+
+  /** Streak broken: a glassy crack and a falling "bwomp". */
+  streakBreak(): void {
+    const t = this.now();
+    this.burst(t, 0.25, 'highpass', 5000, 0.7, 0.35);
+    this.tone(t, 'triangle', 330, 165, 0.35, 0.35);
+    this.tone(t + 0.28, 'triangle', 220, 98, 0.5, 0.35);
+  }
+
+  /** Multiplier went up: two quick rising notes. */
+  multiplierUp(): void {
+    const t = this.now() + 0.1;
+    this.tone(t, 'triangle', 784, 784, 0.25, 0.2);
+    this.tone(t + 0.1, 'triangle', 1175, 1175, 0.35, 0.2);
   }
 
   /** Low thud for a fail banner. */
   thud(): void {
-    const n = this.n;
-    if (!n) return;
-    const t = n.ctx.currentTime;
-    const o = n.ctx.createOscillator();
-    o.type = 'triangle';
-    o.frequency.setValueAtTime(140, t);
-    o.frequency.exponentialRampToValueAtTime(50, t + 0.25);
-    const g = n.ctx.createGain();
-    g.gain.setValueAtTime(0.4, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
-    o.connect(g).connect(n.master);
-    o.start(t);
-    o.stop(t + 0.35);
-  }
-
-  /** Short tick for the cm counter. */
-  tick(): void {
-    const n = this.n;
-    if (!n) return;
-    const t = n.ctx.currentTime;
-    const o = n.ctx.createOscillator();
-    o.type = 'square';
-    o.frequency.value = 2200;
-    const g = n.ctx.createGain();
-    g.gain.setValueAtTime(0.03, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.015);
-    o.connect(g).connect(n.master);
-    o.start(t);
-    o.stop(t + 0.02);
+    this.tone(this.now(), 'sine', 120, 45, 0.3, 0.6);
   }
 }
