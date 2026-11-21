@@ -13,7 +13,8 @@
     "login": "devvit login",
     "prettier": "prettier --write .",
     "test:types": "tsc --build",
-    "test:unit": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"src/**/*.test.ts\""
+    "test:unit": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"src/**/*.test.ts\"",
+    "art": "test -x tools/art/.venv/bin/python || (python3 -m venv tools/art/.venv && tools/art/.venv/bin/pip install -q pillow); tools/art/.venv/bin/python tools/art/gen.py && tools/art/.venv/bin/python tools/art/stations.py && tools/art/.venv/bin/python tools/art/layers.py"
   },
   "engines": {
     "node": ">=24.0.0"

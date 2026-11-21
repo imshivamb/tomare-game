@@ -1,6 +1,6 @@
 """Per-station landmarks for the Yamanote line. Each station gets one signature silhouette
 that rises above the canopy into the open sky, plus a night version with its own lights."""
-import random
+import random, zlib
 from PIL import Image, ImageDraw
 import gen
 from gen import C, hx, mix, shade, W, H
@@ -136,7 +136,7 @@ _orig_scene = gen.scene
 def scene_with(station):
     def s(theme='day', seed=7):
         im, col = _orig_scene(theme, seed)
-        d = ImageDraw.Draw(im); rnd = random.Random(hash(station) % 1000)
+        d = ImageDraw.Draw(im); rnd = random.Random(zlib.crc32(station.encode()) % 1000)  # stable across runs (hash() is salted per process)
         # clear a little of the generic city where the landmark stands, then draw it
         LANDMARKS[station](d, theme, col, rnd)
         # redraw canopy over landmark bases so layering stays right

@@ -3,7 +3,9 @@ All art is authored at 1x (one art pixel = one image pixel). Scale with nearest-
 import json, random, os
 from PIL import Image, ImageDraw
 
-OUT = '/home/claude/tomare-ds/build'
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+OUT = os.path.join(ROOT, 'public', 'assets', 'art')
+SRC = os.path.join(ROOT, 'art')  # machine-readable sources (sprites.json) stay out of public assets
 os.makedirs(OUT, exist_ok=True)
 
 def hx(s):
@@ -365,5 +367,10 @@ if __name__ == '__main__':
            'attendant': {'rows': ATTENDANT[0], 'legend': ATTENDANT[1]},
            'stampMotifs': MOTIFS,
            'train': {'carSize': [160, 44], 'doorCentersX': doors, 'note': 'Generated procedurally in gen.py (train_car). Door centre x is the stop reference.'}}
-    json.dump(src, open(f'{OUT}/sprites.json', 'w'), indent=1)
+    # merge into the existing file so keys added by other scripts (stationLandmarks, extra motifs) survive
+    path = f'{SRC}/sprites.json'
+    prev = json.load(open(path)) if os.path.exists(path) else {}
+    motifs = {**prev.get('stampMotifs', {}), **src['stampMotifs']}
+    prev.update(src); prev['stampMotifs'] = motifs
+    json.dump(prev, open(path, 'w'), indent=1)
     print('ok', doors)

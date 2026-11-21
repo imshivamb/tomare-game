@@ -1,0 +1,128 @@
+"""Separate, tileable pieces of the station scene for the in-game renderer.
+
+gen.compose() bakes everything into one 480x270 picture (a style reference). The game needs the
+pieces apart so the world can scroll. Stage 1 exports only: sky, track bed, platform, plain ground,
+platform end and the stop mark. Parallax layers and landmarks get added here later.
+
+Vertical layout matches gen.compose (base canvas y):
+  0..177    sky (3 flat bands, dithered seams)
+  178..213  track bed behind the train (train sprite top at y 170)
+  196..269  near side: platform (top 196, tactile strip, front face, near rails) or plain ground
+"""
+from PIL import Image, ImageDraw
+import gen
+from gen import C, W, OUT, shade, mix
+
+TILE = 48           # horizontal repeat of every ground tile
+NEAR_Y = 196        # top of the near-side strip (platform top edge)
+NEAR_H = 270 - NEAR_Y
+BED_Y, BED_H = 178, 36
+THEMES = ('day', 'rain', 'night')
+
+
+def theme_col(theme):
+    _, col = gen.scene(theme)
+    return col
+
+
+def sky(theme):
+    bands = {'day': ['sky-300', 'sky-200', 'sky-100']}.get(theme)
+    if bands:
+        cols = [C[b] for b in bands]
+    else:
+        from gen import hx
+        cols = [hx(h) for h in {'rain': ['#7d8796', '#959eab', '#adb4be'],
+                                'night': ['#141a33', '#1f2a4a', '#2e3b63']}[theme]]
+    im = Image.new('RGBA', (W, BED_Y), cols[2]); d = ImageDraw.Draw(im)
+    edges = [0, 50, 100, BED_Y]
+    for i, c in enumerate(cols):
+        d.rectangle([0, edges[i], W, edges[i + 1]], fill=c)
+        if i:
+            for x in range(0, W, 2):
+                d.point((x + (edges[i] % 2), edges[i]), fill=cols[i - 1])
+    if theme == 'night':
+        import random
+        rnd = random.Random(3)
+        for _ in range(40):
+            d.point((rnd.randrange(W), rnd.randrange(80)), fill=C['paper-100'])
+    return im
+
+
+def track_bed(col):
+    im = Image.new('RGBA', (TILE, BED_H), col('concrete-500')); d = ImageDraw.Draw(im)
+    d.rectangle([0, 32, TILE, 33], fill=col('steel-500'))  # far rail (y 210 on the canvas)
+    for x in range(0, TILE, 8):
+        d.rectangle([x, 34, x + 4, 35], fill=shade(col('concrete-500'), .85))  # sleepers
+    return im
+
+
+def near_rails(d, col, y0):
+    """Near track in front of the platform face (canvas y 241..269)."""
+    d.rectangle([0, y0, TILE, NEAR_H], fill=col('concrete-500'))
+    for x in range(0, TILE, 6):
+        d.rectangle([x, y0 + 5, x + 3, y0 + 6], fill=col('steel-500'))
+        d.rectangle([x, y0 + 17, x + 3, y0 + 18], fill=col('steel-500'))
+    d.rectangle([0, y0 + 9, TILE, y0 + 10], fill=col('steel-300'))
+    d.rectangle([0, y0 + 21, TILE, y0 + 22], fill=col('steel-300'))
+
+
+def platform(col):
+    """Same drawing as gen.compose, cut to a 48 px repeat."""
+    im = Image.new('RGBA', (TILE, NEAR_H)); d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, TILE, 9], fill=col('concrete-100'))
+    d.rectangle([0, 1, TILE, 3], fill=col('tactile-400'))
+    for x in range(0, TILE, 3):
+        d.point((x, 2), fill=shade(col('tactile-400'), .85))
+    d.rectangle([0, 10, TILE, 45], fill=col('concrete-300'))
+    d.rectangle([0, 10, TILE, 12], fill=col('concrete-500'))
+    for x in range(0, TILE, 24):
+        d.rectangle([x, 13, x, 45], fill=col('concrete-500'))
+    d.rectangle([6, 30, 36, 33], fill=shade(col('concrete-300'), .9))
+    d.rectangle([0, 0, TILE, 0], fill=col('concrete-500'))
+    near_rails(d, col, 45)
+    return im
+
+
+def ground(col):
+    """Near side where there is no platform: ballast and the near rails, the train's bogies show."""
+    im = Image.new('RGBA', (TILE, NEAR_H)); d = ImageDraw.Draw(im)
+    base = mix(col('concrete-500'), col('concrete-300'), .3)
+    d.rectangle([0, 18, TILE, 45], fill=base)
+    for i, x in enumerate(range(1, TILE, 5)):  # gravel speckle, fixed pattern so the tile repeats
+        d.point((x, 22 + (i * 7) % 20), fill=shade(base, .8))
+        d.point(((x + 2) % TILE, 26 + (i * 11) % 16), fill=shade(base, 1.1))
+    near_rails(d, col, 45)
+    return im
+
+
+def platform_end(col):
+    """8 px ramp that closes either end of the platform (draw flipped for the far end)."""
+    w = 8; im = Image.new('RGBA', (w, NEAR_H)); d = ImageDraw.Draw(im)
+    for x in range(w):
+        top = x  # sloped end, rises left to right
+        d.rectangle([x, top, x, 45], fill=col('concrete-300'))
+        d.point((x, top), fill=col('concrete-500'))
+    d.rectangle([w - 1, 0, w - 1, 45], fill=col('concrete-500'))
+    return im
+
+
+def stop_mark(col):
+    """Orange plate on a post, 9 x 15, post foot at the bottom centre (x 4) on the platform edge."""
+    im = Image.new('RGBA', (9, 15)); d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, 8, 8], fill=col('mark-500'))
+    d.rectangle([0, 0, 8, 0], fill=C['ink-900'])
+    d.line([4, 8, 4, 14], fill=col('ink-700'))
+    d.point([(3, 3), (4, 3), (5, 3), (5, 4), (4, 5), (4, 6)], fill=col('paper-100'))
+    return im
+
+
+if __name__ == '__main__':
+    for t in THEMES:
+        col = theme_col(t)
+        sky(t).save(f'{OUT}/sky-{t}.png')
+        track_bed(col).save(f'{OUT}/trackbed-{t}.png')
+        platform(col).save(f'{OUT}/platform-{t}.png')
+        ground(col).save(f'{OUT}/ground-{t}.png')
+        platform_end(col).save(f'{OUT}/platform-end-{t}.png')
+    stop_mark(theme_col('day')).save(f'{OUT}/stop-mark.png')
+    print('ok')
