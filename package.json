@@ -13,8 +13,9 @@
     "login": "devvit login",
     "prettier": "prettier --write .",
     "test:types": "tsc --build",
-    "test:unit": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"src/**/*.test.ts\"",
-    "art": "test -x tools/art/.venv/bin/python || (python3 -m venv tools/art/.venv && tools/art/.venv/bin/pip install -q pillow); tools/art/.venv/bin/python tools/art/gen.py && tools/art/.venv/bin/python tools/art/stations.py && tools/art/.venv/bin/python tools/art/layers.py"
+    "test:unit": "vitest run",
+    "art": "test -x tools/art/.venv/bin/python || (python3 -m venv tools/art/.venv && tools/art/.venv/bin/pip install -q pillow); tools/art/.venv/bin/python tools/art/gen.py && tools/art/.venv/bin/python tools/art/stations.py && tools/art/.venv/bin/python tools/art/layers.py",
+    "test": "vitest"
   },
   "engines": {
     "node": ">=24.0.0"
@@ -35,6 +36,7 @@
     "prettier": "3.9.10",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.2",
-    "vite": "8.3.7"
+    "vite": "8.3.7",
+    "vitest": "^5.1.1"
   }
 }

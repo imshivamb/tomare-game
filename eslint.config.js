@@ -43,6 +43,27 @@ export default defineConfig([
     },
   },
   {
+    // The sim must replay bit-identically on client and server: no transcendental maths, no randomness, no clock.
+    files: ['src/shared/sim/**/*.ts'],
+    ignores: ['src/shared/sim/**/*.test.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'exp', 'expm1', 'log', 'log1p', 'log2', 'log10', 'pow', 'random', 'sinh', 'cosh', 'tanh', 'cbrt', 'hypot'].map(
+          (property) => ({ object: 'Math', property, message: 'Not deterministic across engines; the sim uses + - * / only.' }),
+        ),
+        { object: 'performance', property: 'now', message: 'The sim never reads a clock.' },
+      ],
+      'no-restricted-globals': [
+        'error',
+        { name: 'Date', message: 'The sim never reads a clock.' },
+        { name: 'performance', message: 'The sim never reads a clock.' },
+        { name: 'crypto', message: 'No randomness in the sim.' },
+      ],
+      'no-restricted-syntax': ['error', { selector: 'BinaryExpression[operator="**"]', message: 'Use plain multiplication in the sim.' }],
+    },
+  },
+  {
     files: ['**/*.{js,mjs,cjs,ts,tsx}'],
     rules: {
       '@typescript-eslint/no-floating-promises': 'error',
