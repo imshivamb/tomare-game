@@ -5,3 +5,8 @@ dist
 # art pipeline
 tools/art/.venv
 __pycache__
+
+# private planning docs (not committed)
+CLAUDE.md
+SPEC.md
+ART.md
