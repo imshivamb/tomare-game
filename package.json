@@ -14,7 +14,7 @@
     "prettier": "prettier --write .",
     "test:types": "tsc --build",
     "test:unit": "vitest run",
-    "art": "test -x tools/art/.venv/bin/python || (python3 -m venv tools/art/.venv && tools/art/.venv/bin/pip install -q pillow); tools/art/.venv/bin/python tools/art/gen.py && tools/art/.venv/bin/python tools/art/stations.py && tools/art/.venv/bin/python tools/art/layers.py",
+    "art": "test -x tools/art/.venv/bin/python || python3 -m venv tools/art/.venv; tools/art/.venv/bin/pip install -q pillow fonttools brotli && tools/art/.venv/bin/python tools/art/gen.py && tools/art/.venv/bin/python tools/art/stations.py && tools/art/.venv/bin/python tools/art/layers.py && tools/art/.venv/bin/python tools/art/subset_font.py",
     "test": "vitest"
   },
   "engines": {
