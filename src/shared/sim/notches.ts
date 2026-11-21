@@ -1,4 +1,4 @@
-import { COAST_DRAG_KMHS, KMH } from './params';
+import { KMH } from './params';
 
 /** Lever positions, top to bottom: N, B1–B7, EB. Stored as 0..8 so input logs stay tiny. */
 export const NOTCH_LABELS = ['N', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'EB'] as const;
@@ -8,18 +8,8 @@ export type Notch = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export const NOTCH_N: Notch = 0;
 export const NOTCH_EB: Notch = 8;
 
-/** Target deceleration per notch in km/h/s: B1 0.6 … B7 4.2 (linear), EB 5.0, N = rolling drag. */
-export const NOTCH_DECEL_KMHS: readonly number[] = [
-  COAST_DRAG_KMHS,
-  0.6,
-  1.2,
-  1.8,
-  2.4,
-  3.0,
-  3.6,
-  4.2,
-  5.0,
-];
+/** Brake deceleration per notch for a normally loaded train, km/h/s: B1 0.6 … B7 4.2 (linear), EB 5.0. */
+export const NOTCH_DECEL_KMHS: readonly number[] = [0, 0.6, 1.2, 1.8, 2.4, 3.0, 3.6, 4.2, 5.0];
 
 export function notchDecelMps2(notch: Notch): number {
   return (NOTCH_DECEL_KMHS[notch] ?? 0) * KMH;

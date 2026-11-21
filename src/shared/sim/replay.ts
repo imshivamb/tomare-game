@@ -1,12 +1,11 @@
 import { clampNotch, type Notch } from './notches';
 import { TICK_HZ } from './params';
 import { initialState, isFinished, step, type SimState } from './sim';
-import type { Station } from './station';
+import type { Conditions, Track } from './stop';
 
 /**
  * A driver's input: lever changes stamped with the sim tick they take effect on.
- * `tick: k` means the notch applies from the step that produces tick k+1 onward,
- * i.e. it is the lever position while advancing from tick k.
+ * `tick: k` means the notch is the lever position while advancing from tick k.
  */
 export type InputEvent = { tick: number; notch: Notch };
 export type InputLog = InputEvent[];
@@ -27,6 +26,31 @@ export class InputRecorder {
   }
 }
 
+/** Steps a log forward tick by tick (live ghosts) with the same rules as runLog. */
+export class LogPlayer {
+  private i = 0;
+  private notch: Notch = 0;
+  state: SimState;
+
+  constructor(
+    private readonly log: InputLog,
+    private readonly c: Conditions,
+  ) {
+    this.state = initialState(c);
+  }
+
+  step(): SimState {
+    while (this.i < this.log.length) {
+      const e = this.log[this.i];
+      if (!e || e.tick > this.state.tick) break;
+      this.notch = e.notch;
+      this.i++;
+    }
+    this.state = step(this.state, this.notch, this.c);
+    return this.state;
+  }
+}
+
 /** Rejects logs a real lever couldn't produce: unsorted, out-of-range notches, negative ticks. */
 export function validateLog(log: InputLog): boolean {
   let prev = -1;
@@ -39,18 +63,8 @@ export function validateLog(log: InputLog): boolean {
 }
 
 /** Replay a whole log to the end of the attempt. Pure: same inputs, bit-identical result. */
-export function runLog(station: Station, log: InputLog, maxTicks = MAX_TICKS): SimState {
-  let s = initialState(station);
-  let notch: Notch = 0;
-  let i = 0;
-  while (!isFinished(s, station) && s.tick < maxTicks) {
-    while (i < log.length) {
-      const e = log[i];
-      if (!e || e.tick > s.tick) break;
-      notch = e.notch;
-      i++;
-    }
-    s = step(s, notch);
-  }
-  return s;
+export function runLog(c: Conditions, t: Track, log: InputLog, maxTicks = MAX_TICKS): SimState {
+  const p = new LogPlayer(log, c);
+  while (!isFinished(p.state, t) && p.state.tick < maxTicks) p.step();
+  return p.state;
 }
