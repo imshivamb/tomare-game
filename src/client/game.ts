@@ -8,7 +8,9 @@ import { Sound } from './audio';
 import { RunState } from './run';
 import { Boot } from './scenes/Boot';
 import { Drive } from './scenes/Drive';
-import { loadProgress, loadStamps, saveProgress, saveStamps } from './storage';
+import { fetchDaily } from './daily';
+import { LIGHT_CYCLE, lightOverride, setLightOverride } from './hints';
+import { loadProgress, saveProgress } from './storage';
 import { Hud } from './ui';
 
 /**
@@ -45,7 +47,8 @@ async function start(): Promise<void> {
   applyCssTokens(document.documentElement);
 
   const sound = new Sound();
-  const run = new RunState(loadProgress(), saveProgress, loadStamps(), saveStamps);
+  const run = new RunState(loadProgress(), saveProgress);
+  const daily = fetchDaily();
   const drive = new Drive(sound, run);
   const hud = new Hud(app, {
     onNotch: (n) => drive.setLever(n),
@@ -67,6 +70,12 @@ async function start(): Promise<void> {
           count: run.stamps.stamps[d.id]?.count ?? 0,
         })),
       ),
+    onLightCycle: () => {
+      const i = LIGHT_CYCLE.indexOf(lightOverride());
+      const next = LIGHT_CYCLE[(i + 1) % LIGHT_CYCLE.length] ?? 'auto';
+      setLightOverride(next);
+      return next.toUpperCase();
+    },
     onMuteToggle: () => {
       sound.setMuted(!sound.isMuted);
       return sound.isMuted;
@@ -80,11 +89,16 @@ async function start(): Promise<void> {
   });
   drive.attachHud(hud);
 
-  // The pixel font must be ready before anything measures text.
+  // The pixel font must be ready before anything measures text; today's daily run before the
+  // first stop decides "DAILY RUN" or "PRACTICE".
   try {
     await document.fonts.load('16px "DotGothic16"');
   } catch {
     // Falls back to the next font in the stack.
+  }
+  run.daily = await daily;
+  if (run.daily?.dev || new URLSearchParams(window.location.search).has('dev')) {
+    hud.showDevTools(true, lightOverride().toUpperCase());
   }
 
   let layout = computeLayout(window.innerWidth, window.innerHeight);

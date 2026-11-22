@@ -1,0 +1,35 @@
+import type { DailyState, SubmitResponse } from '../shared/daily';
+import type { InputLog } from '../shared/sim/replay';
+
+/**
+ * Talks to the Devvit server for the daily run. Any failure (offline, no server in a local
+ * preview) returns null and the game falls back to practice, saying so.
+ */
+const TIMEOUT_MS = 6000;
+
+async function call<T>(path: string, init?: RequestInit): Promise<T | null> {
+  const ctl = new AbortController();
+  const t = window.setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  try {
+    const r = await fetch(path, { ...init, signal: ctl.signal });
+    if (!r.ok) return null;
+    const v: unknown = await r.json();
+    return typeof v === 'object' && v !== null ? (v as T) : null;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(t);
+  }
+}
+
+export function fetchDaily(): Promise<DailyState | null> {
+  return call<DailyState>('/api/daily');
+}
+
+export function submitStop(index: number, log: InputLog): Promise<SubmitResponse | null> {
+  return call<SubmitResponse>('/api/daily/stop', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ index, log }),
+  });
+}

@@ -9,7 +9,8 @@ import {
   type StopRecord,
 } from '../shared/progress';
 import type { InputLog } from '../shared/sim/replay';
-import { addStamp, type StampBook } from '../shared/stamps';
+import { nextDailyIndex, toDailyStop, type DailyState, type SubmitResponse } from '../shared/daily';
+import { emptyStampBook, type StampBook } from '../shared/stamps';
 import { resolveStop, STAGE1_ROUTE } from '../shared/sim/route';
 import { multipliers, runTotal, type RunTotal, type StopScore } from '../shared/sim/score';
 import type { Stop, StopDef } from '../shared/sim/stop';
@@ -25,12 +26,39 @@ export class RunState {
   constructor(
     public progress: Progress,
     private readonly save: (p: Progress) => void,
-    public stamps: StampBook,
-    private readonly saveStamps: (b: StampBook) => void,
     private readonly defs: readonly StopDef[] = STAGE1_ROUTE,
   ) {
     this.results = defs.map(() => null);
     this.attempts = defs.map(() => 0);
+  }
+
+  /** The server's view of today's daily run; null = offline (practice only). */
+  daily: DailyState | null = null;
+  /** Stops that counted for the daily run during this run (for the run card). */
+  countedThisRun: boolean[] = [];
+  /** Set when this run finished the daily run: the total that went on the leaderboard. */
+  leaderboardTotal: number | null = null;
+
+  /** Whether the current stop counts: daily (scored), practice, offline or logged out. */
+  mode(i = this.index): 'daily' | 'practice' | 'offline' | 'guest' {
+    if (!this.daily) return 'offline';
+    if (!this.daily.username) return 'guest';
+    return nextDailyIndex(this.daily.stops) === i ? 'daily' : 'practice';
+  }
+
+  /** The server scored a stop: remember what counted and the new stamp book. */
+  applySubmit(i: number, r: SubmitResponse): void {
+    if (!this.daily) return;
+    this.daily.stamps = r.stamps;
+    if (r.counted) {
+      this.daily.stops[i] = toDailyStop(r.score);
+      this.countedThisRun[i] = true;
+    }
+    if (r.leaderboardTotal !== null) this.leaderboardTotal = r.leaderboardTotal;
+  }
+
+  get stamps(): StampBook {
+    return this.daily?.stamps ?? emptyStampBook();
   }
 
   get count(): number {
@@ -68,11 +96,8 @@ export class RunState {
     return this.defs;
   }
 
-  /** Records a finished stop; compares it to your bests first, stamps a GREAT or better. Saves. */
-  record(
-    score: StopScore,
-    log: InputLog,
-  ): { stop: StopComparison; run: RunComparison | null; stamp: { isNew: boolean } | null } {
+  /** Records a finished stop in your personal bests (every attempt); compares it first. Saves. */
+  record(score: StopScore, log: InputLog): { stop: StopComparison; run: RunComparison | null } {
     this.results[this.index] = score;
     this.attempts[this.index] = (this.attempts[this.index] ?? 0) + 1;
     const id = this.stop().id;
@@ -88,12 +113,7 @@ export class RunState {
     }
     this.progress = { ...this.progress, stops, run: runH };
     this.save(this.progress);
-    const st = addStamp(this.stamps, id, score.tier);
-    if (st.earned) {
-      this.stamps = st.book;
-      this.saveStamps(st.book);
-    }
-    return { stop, run, stamp: st.earned ? { isNew: st.isNew } : null };
+    return { stop, run };
   }
 
   /** Highest multiplier reached in this run. */
@@ -116,6 +136,8 @@ export class RunState {
 
   restart(): void {
     this.index = 0;
+    this.countedThisRun = [];
+    this.leaderboardTotal = null;
     this.results = this.defs.map(() => null);
   }
 }

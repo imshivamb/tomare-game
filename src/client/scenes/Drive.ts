@@ -23,7 +23,11 @@ import {
 } from '../art';
 import type { Sound } from '../audio';
 import type { Layout } from '../game';
-import { hintSeen, markHintSeen } from '../hints';
+import { isNightHour, type SubmitResponse } from '../../shared/daily';
+import { earnsStamp } from '../../shared/stamps';
+import { nextTierHint } from '../../shared/sim/score';
+import { submitStop } from '../daily';
+import { hintSeen, lightOverride, markHintSeen } from '../hints';
 import type { RunState } from '../run';
 import { station } from '../../shared/stations';
 import { fmtCm, nearMissText, type Hud } from '../ui';
@@ -96,6 +100,10 @@ export class Drive extends Scene {
   private lastSecond = 0;
   private overrunShown = false;
   private lastRunCompare: RunComparison | null = null;
+  /** Whether this attempt counts for the daily run, and the server's answer once submitted. */
+  private mode: ReturnType<RunState['mode']> = 'offline';
+  private submitP: Promise<SubmitResponse | null> | null = null;
+  private attemptId = 0;
 
   /** Pace ghost (ideal drive) and "your best" ghost, both from the 2nd attempt on. */
   private ghosts: { player: LogPlayer; img: Phaser.GameObjects.Container }[] = [];
@@ -187,6 +195,10 @@ export class Drive extends Scene {
     this.pullBack();
     const total = this.run.total();
     this.hud.showRunResult({
+      daily: {
+        counted: this.run.countedThisRun.filter(Boolean).length,
+        leaderboardTotal: this.run.leaderboardTotal,
+      },
       stops: this.run.results.map((score, i) => ({ stop: this.run.stop(i), score })),
       run: total,
       peakMult: this.run.peakMult(),
@@ -200,7 +212,10 @@ export class Drive extends Scene {
 
   create() {
     this.stop = this.run.stop();
-    this.theme = THEME_OVERRIDE ?? (this.stop.modifier === 'wet' ? 'rain' : 'day');
+    this.theme = this.lighting();
+    this.mode = this.run.mode();
+    this.submitP = null;
+    this.attemptId++;
     this.s = initialState(this.stop.conditions);
     this.prev = this.s;
     this.lever = 0;
@@ -251,7 +266,9 @@ export class Drive extends Scene {
       this.run.index,
       this.run.count,
       this.run.isLast ? mult : 1,
+      this.mode,
     );
+    this.hud.setMode(this.mode);
     this.phase = 'board';
     this.time.delayedCall(BOARD_MS, () => {
       this.hud.hideBoard();
@@ -637,13 +654,15 @@ export class Drive extends Scene {
     const sc = scoreStop(this.s, this.stop);
     const mult = this.run.multFor();
     const cmp = this.run.record(sc, this.recorder.log);
+    // The daily run: only the input log goes to the server, which replays and scores it.
+    if (this.mode === 'daily') this.submitP = submitStop(this.run.index, this.recorder.log);
     this.lastRunCompare = cmp.run;
     const tiers = this.run.results.slice(0, this.run.index + 1).map((r) => (r ? r.tier : null));
     const nextMult = multipliers(tiers)[this.run.index + 1] ?? 1;
     const broke = mult > 1 && !keepsStreak(sc.tier);
     const reveal = () =>
       this.reveal(sc, mult, nextMult, broke, cmp.stop.newBest, cmp.stop.improvement, () =>
-        this.showResult(sc, mult, cmp.stop, cmp.stamp),
+        this.showResult(sc, mult, cmp.stop),
       );
 
     if (!this.s.stopped) {
@@ -795,20 +814,46 @@ export class Drive extends Scene {
     sc: StopScore,
     mult: number,
     compare: ReturnType<RunState['record']>['stop'],
-    stamp: { isNew: boolean } | null,
   ): void {
     this.phase = 'result';
     this.pullBack();
-    this.hud.showStopResult({
-      stop: this.stop,
-      index: this.run.index,
-      count: this.run.count,
-      score: sc,
-      mult,
-      guide: this.guideText(),
-      compare,
-      isLast: this.run.isLast,
-      stamp: stamp ? ((url) => (url ? { url, isNew: stamp.isNew } : null))(stampUrl(this.stop.id)) : null,
-    });
+    const id = this.attemptId;
+    const index = this.run.index;
+    const show = (resp: SubmitResponse | null) => {
+      if (id !== this.attemptId) return; // retried meanwhile
+      if (resp) this.run.applySubmit(index, resp);
+      const name = this.stop.name;
+      const counted = this.mode === 'daily' ? (resp ? resp.counted : null) : false;
+      const url = stampUrl(this.stop.id);
+      this.hud.showStopResult({
+        stop: this.stop,
+        index,
+        count: this.run.count,
+        score: sc,
+        mult,
+        guide: this.guideText(),
+        compare,
+        isLast: this.run.isLast,
+        tierHint: nextTierHint(sc),
+        daily: {
+          mode: this.mode,
+          counted,
+          stamp: resp?.stamp && url ? { url, isNew: resp.stamp.isNew, name } : null,
+          wouldStamp: counted !== true && earnsStamp(sc.tier) && url ? { url, name } : null,
+        },
+      });
+    };
+    if (this.submitP) void this.submitP.then(show);
+    else show(null);
+  }
+
+  /** Cosmetic lighting: rain from the route's weather, otherwise the player's local clock
+   * (night 18:00–06:00). `?theme=` or the dev toggle force one. Never touches the sim. */
+  private lighting(): Theme {
+    if (THEME_OVERRIDE) return THEME_OVERRIDE;
+    const dev = lightOverride();
+    if (dev !== 'auto') return dev;
+    if (this.stop.modifier === 'wet') return 'rain';
+    return isNightHour(new Date().getHours()) ? 'night' : 'day';
   }
 }

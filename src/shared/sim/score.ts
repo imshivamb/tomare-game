@@ -192,3 +192,47 @@ export function runTotal(scores: readonly (StopScore | null)[]): RunTotal {
   });
   return { perStop, total: perStop.reduce((a, p) => a + p.total, 0) };
 }
+
+/** What a tier needs, in words. */
+export const TIER_RULE: Record<Tier, string> = {
+  PERFECT: `within ${SCORE.perfectCm} cm and within ±${SCORE.onTimeS} s`,
+  GREAT: `within ${SCORE.greatCm} cm and within ±${SCORE.onTimeS} s`,
+  GOOD: `within 1 m and at most ${SCORE.lateCapS} s late`,
+  OK: `on the platform, at most ${SCORE.stopShortFailM} m short`,
+  MISS: '',
+};
+
+function fmtGap(cm: number): string {
+  const a = abs(cm);
+  return a >= 100 ? `${(a / 100).toFixed(1)} m` : `${a} cm`;
+}
+
+/**
+ * The next tier up and why you missed it, e.g.
+ * "GREAT = within 30 cm and within ±1 s. You: 18 cm, +2.4 s (too late)."
+ * At PERFECT it restates the rule.
+ */
+export function nextTierHint(sc: StopScore): string {
+  const i = TIERS.indexOf(sc.tier);
+  const next: Tier = i <= 0 ? 'PERFECT' : (TIERS[i - 1] ?? 'PERFECT');
+  const late = `${sc.lateS > 0 ? '+' : sc.lateS < 0 ? '−' : ''}${abs(sc.lateS).toFixed(1)} s`;
+  let dist: string;
+  if (sc.fails.includes('overrun')) dist = 'overran the platform';
+  else if (sc.fails.includes('short')) dist = `${fmtGap(sc.offsetCm)} short`;
+  else dist = fmtGap(sc.offsetCm);
+  const you = `You: ${dist}, ${late}`;
+  if (sc.tier === 'PERFECT') return `PERFECT = ${TIER_RULE.PERFECT}. ${you}.`;
+
+  const why: string[] = [];
+  const absCm = abs(sc.offsetCm);
+  const cmLimit = next === 'PERFECT' ? SCORE.perfectCm : next === 'GREAT' ? SCORE.greatCm : SCORE.goodCm;
+  if (sc.fails.length > 0) why.push(sc.fails.includes('overrun') ? 'overran' : 'too short');
+  else if (next !== 'OK' && absCm > cmLimit) why.push(sc.offsetCm > 0 ? 'too far past' : 'too short');
+  if (next === 'PERFECT' || next === 'GREAT') {
+    if (sc.lateS > SCORE.onTimeS) why.push('too late');
+    else if (sc.lateS < -SCORE.onTimeS) why.push('too early');
+  } else if (next === 'GOOD' && sc.lateS > SCORE.lateCapS) {
+    why.push('too late');
+  }
+  return `${next} = ${TIER_RULE[next]}. ${you}${why.length ? ` (${why.join(', ')})` : ''}.`;
+}

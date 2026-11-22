@@ -3,6 +3,18 @@ import type { Grade, RunComparison, StopComparison } from '../shared/progress';
 import type { RunTotal, StopScore, Tier } from '../shared/sim/score';
 import type { Modifier, Stop } from '../shared/sim/stop';
 
+/** Whether a stop counts: the daily run (scored), practice, offline, or logged out. */
+export type Mode = 'daily' | 'practice' | 'offline' | 'guest';
+
+const MODE_BADGE: Record<Mode, string> = {
+  daily: 'DAILY RUN: counts!',
+  practice: 'PRACTICE',
+  offline: 'PRACTICE (offline)',
+  guest: 'PRACTICE (log in for the daily run)',
+};
+
+const ONLY_DAILY = 'Stamps and leaderboard only count on your daily run.';
+
 /**
  * HTML overlay: brake lever, LED readouts, track strip, station board, payoff slams, result cards.
  * Colours and type come from CSS variables set by applyCssTokens (src/shared/theme.ts).
@@ -16,6 +28,8 @@ type Handlers = {
   onRunAgain: () => void;
   onShare: () => void;
   onStampBook: () => void;
+  /** Dev toggle: cycle the forced lighting; returns the new label. */
+  onLightCycle: () => string;
   onMuteToggle: () => boolean;
   /** First touch anywhere (unlock audio). */
   onFirstInput: () => void;
@@ -141,6 +155,8 @@ export class Hud {
   private readonly strip: Record<'platform' | 'zone' | 'mark' | 'train', HTMLElement>;
   private readonly progressLabel: HTMLElement;
   private readonly progressDots: HTMLElement;
+  private readonly modeTag: HTMLElement;
+  private readonly devLight: HTMLElement;
   private readonly board: HTMLElement;
   private readonly flashEl: HTMLElement;
   private readonly tierEl: HTMLElement;
@@ -178,6 +194,7 @@ export class Hud {
     const prog = el('div', 'progress', stripEl);
     this.progressLabel = el('span', 'progress-label', prog, 'STOP 1 / 3');
     this.progressDots = el('span', 'progress-dots', prog);
+    this.modeTag = el('span', 'mode-tag', prog, '');
     const track = el('div', 'strip-track', stripEl);
     this.strip = {
       platform: el('div', 'strip-platform', track),
@@ -217,6 +234,13 @@ export class Hud {
     const mute = el('button', 'mute', this.panel, 'SOUND ON');
     mute.addEventListener('click', () => {
       mute.textContent = this.h.onMuteToggle() ? 'SOUND OFF' : 'SOUND ON';
+    });
+    // Dev tools (moderators or ?dev): force Day / Rain / Night.
+    this.devLight = el('button', 'mute dev-light hidden', this.panel, 'LIGHT: AUTO');
+    this.devLight.addEventListener('click', () => {
+      const label = this.h.onLightCycle();
+      this.devLight.textContent = `LIGHT: ${label}`;
+      this.toast(`LIGHT: ${label} (from the next stop)`);
     });
 
     // Lever: N at the top, EB at the bottom, on the right edge for the thumb.
@@ -363,7 +387,18 @@ export class Hud {
     restart(this.mult, broken ? 'mult-break' : 'mult-bump');
   }
 
-  showBoard(stop: Stop, mod: Modifier, index: number, count: number, atStake: number): void {
+  showDevTools(on: boolean, label = 'AUTO'): void {
+    this.devLight.classList.toggle('hidden', !on);
+    this.devLight.textContent = `LIGHT: ${label}`;
+  }
+
+  /** "DAILY" / "PRACTICE" tag in the top bar for the whole stop. */
+  setMode(mode: Mode): void {
+    this.modeTag.textContent = mode === 'daily' ? 'DAILY' : 'PRACTICE';
+    this.modeTag.classList.toggle('mode-daily', mode === 'daily');
+  }
+
+  showBoard(stop: Stop, mod: Modifier, index: number, count: number, atStake: number, mode: Mode): void {
     this.ledName.textContent = `${stop.nameJa} ${stop.name.toUpperCase()}`;
     this.ledDue.textContent = `ARR ${stop.timetableS.toFixed(1)}`;
     const b = this.board;
@@ -379,6 +414,7 @@ export class Hud {
       el('div', 'board-grade', b, g < 0 ? `DOWNHILL ${-g}‰` : `UPHILL ${g}‰`);
     }
     if (atStake > 1) el('div', 'board-stake', b, `×${atStake} AT STAKE`);
+    el('div', mode === 'daily' ? 'mode-badge mode-daily' : 'mode-badge', b, MODE_BADGE[mode]);
     b.classList.remove('hidden');
   }
 
@@ -446,8 +482,17 @@ export class Hud {
     guide: string | null;
     compare: StopComparison;
     isLast: boolean;
-    /** Eki stamp earned at this stop (GREAT or better): image URL, first time or not. */
-    stamp: { url: string; isNew: boolean } | null;
+    /** What the next tier needed and how you did. */
+    tierHint: string;
+    daily: {
+      mode: Mode;
+      /** true = saved to the daily run; false = practice; null = daily but the server didn't answer. */
+      counted: boolean | null;
+      /** Stamp the server saved (GREAT or better on the daily run). */
+      stamp: { url: string; isNew: boolean; name: string } | null;
+      /** Practice only: the stamp this stop would have earned on the daily run. */
+      wouldStamp: { url: string; name: string } | null;
+    };
   }): void {
     const { score: sc } = a;
     this.clearPayoff();
@@ -456,13 +501,33 @@ export class Hud {
     const card = el('div', 'card', r);
     el('div', 'card-head', card, `STOP ${a.index + 1}/${a.count}  ${a.stop.nameJa} ${a.stop.name}`);
 
+    const d = a.daily;
+    el(
+      'div',
+      d.counted === true ? 'mode-line mode-daily' : 'mode-line',
+      card,
+      d.counted === true
+        ? 'DAILY RUN: saved'
+        : d.counted === null
+          ? 'DAILY RUN: not saved (no connection). Retry to count it.'
+          : MODE_BADGE[d.mode === 'daily' ? 'practice' : d.mode],
+    );
     el('div', `stamp tier-bg-${sc.tier.toLowerCase()}`, card, sc.tier);
-    if (a.stamp) {
+    el('div', 'tier-hint', card, a.tierHint);
+    if (d.counted !== true) el('div', 'card-small', card, ONLY_DAILY);
+    if (d.wouldStamp) {
+      const w = el('div', 'would-stamp', card);
+      const img = el('img', 'would-img', w);
+      img.src = d.wouldStamp.url;
+      img.alt = '';
+      el('span', '', w, `Would have earned the ${d.wouldStamp.name} stamp`);
+    }
+    if (d.stamp) {
       const eki = el('div', 'eki hidden', card);
       const img = el('img', 'eki-img', eki);
-      img.src = a.stamp.url;
+      img.src = d.stamp.url;
       img.alt = '';
-      if (a.stamp.isNew) el('div', 'eki-new', eki, 'NEW STAMP');
+      el('div', 'eki-new', eki, d.stamp.isNew ? 'NEW STAMP' : 'STAMPED');
       this.later(900, () => {
         eki.classList.remove('hidden');
         restart(eki, 'eki-slam');
@@ -552,12 +617,22 @@ export class Hud {
     peakMult: number;
     grade: Grade;
     compare: RunComparison | null;
+    daily: { counted: number; leaderboardTotal: number | null };
   }): void {
     this.clearPayoff();
     const r = this.result;
     r.replaceChildren();
     const card = el('div', 'card', r);
     el('div', 'card-head', card, 'RUN COMPLETE  YAMANOTE');
+    const dl = a.daily;
+    if (dl.leaderboardTotal !== null) {
+      el('div', 'mode-line mode-daily', card, `DAILY RUN COMPLETE: ${dl.leaderboardTotal} on today's leaderboard`);
+    } else if (dl.counted > 0) {
+      el('div', 'mode-line mode-daily', card, `DAILY RUN: ${dl.counted} of ${a.stops.length} stops counted`);
+    } else {
+      el('div', 'mode-line', card, 'PRACTICE');
+      el('div', 'card-small', card, ONLY_DAILY);
+    }
 
     const squares = el('div', 'squares', card);
     a.stops.forEach(({ stop, score }, i) => {

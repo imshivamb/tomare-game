@@ -28,3 +28,25 @@ export function markHintSeen(id: HintId): void {
     // Not persisted: the hint shows again next time.
   }
 }
+
+/** Dev toggle (moderators): force the lighting instead of following the clock and the weather. */
+export type LightOverride = 'auto' | 'day' | 'rain' | 'night';
+const LIGHT_KEY = 'tomare.dev.light';
+export const LIGHT_CYCLE: readonly LightOverride[] = ['auto', 'day', 'rain', 'night'];
+
+export function lightOverride(): LightOverride {
+  try {
+    const v = window.localStorage.getItem(LIGHT_KEY);
+    return LIGHT_CYCLE.find((x) => x === v) ?? 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+export function setLightOverride(v: LightOverride): void {
+  try {
+    window.localStorage.setItem(LIGHT_KEY, v);
+  } catch {
+    // Not persisted.
+  }
+}

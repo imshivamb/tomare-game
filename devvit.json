@@ -27,11 +27,24 @@
         "endpoint": "/internal/menu/post-create"
       },
       {
-        "label": "Example form",
-        "description": "Show a simple form",
-        "location": "subreddit",
+        "label": "Tomare: reset my daily run (dev)",
+        "description": "Play today's scored run again",
+        "location": [
+          "subreddit",
+          "post"
+        ],
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/example-form"
+        "endpoint": "/internal/menu/reset-daily"
+      },
+      {
+        "label": "Tomare: reset my stamps (dev)",
+        "description": "Empty your stamp book",
+        "location": [
+          "subreddit",
+          "post"
+        ],
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/reset-stamps"
       }
     ]
   },

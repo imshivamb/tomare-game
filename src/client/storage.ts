@@ -1,5 +1,4 @@
 import { emptyProgress, SIM_VERSION, type Progress } from '../shared/progress';
-import { emptyStampBook, type StampBook } from '../shared/stamps';
 import { validateLog } from '../shared/sim/replay';
 
 /**
@@ -38,33 +37,3 @@ function isProgress(x: unknown): x is Progress {
   return typeof x.stops === 'object' && x.stops !== null && typeof x.run === 'object' && x.run !== null;
 }
 
-const STAMPS_KEY = 'tomare.stamps.v1';
-
-export function loadStamps(): StampBook {
-  try {
-    const raw = window.localStorage.getItem(STAMPS_KEY);
-    if (!raw) return emptyStampBook();
-    const b: unknown = JSON.parse(raw);
-    if (typeof b !== 'object' || b === null || !('stamps' in b)) return emptyStampBook();
-    const stamps = b.stamps;
-    if (typeof stamps !== 'object' || stamps === null) return emptyStampBook();
-    const book = emptyStampBook();
-    for (const [id, e] of Object.entries(stamps)) {
-      if (typeof e === 'object' && e !== null && 'count' in e && 'best' in e && typeof e.count === 'number') {
-        const best = e.best;
-        if (best === 'PERFECT' || best === 'GREAT') book.stamps[id] = { count: e.count, best };
-      }
-    }
-    return book;
-  } catch {
-    return emptyStampBook();
-  }
-}
-
-export function saveStamps(b: StampBook): void {
-  try {
-    window.localStorage.setItem(STAMPS_KEY, JSON.stringify(b));
-  } catch {
-    // Not persisted.
-  }
-}

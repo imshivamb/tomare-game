@@ -515,6 +515,9 @@ button {
   padding: var(--space-4) var(--space-6);
   text-align: center;
   min-width: 200px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
   box-shadow: var(--shadow-hard);
   border-bottom: 8px solid var(--yamanote-500);
 }
@@ -1076,4 +1079,63 @@ button {
 }
 .toast-on {
   animation: slam 0.2s ease-out;
+}
+
+/* ---------- daily run vs practice ---------- */
+.mode-tag {
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1);
+  color: var(--ink-500);
+  box-shadow: inset 0 0 0 1px var(--ink-500);
+}
+.mode-tag.mode-daily {
+  color: var(--paper-100);
+  background: var(--stamp-red);
+  box-shadow: none;
+}
+.mode-badge {
+  white-space: nowrap;
+  margin-top: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--fs-32);
+  line-height: 36px;
+  background: var(--ink-500);
+  color: var(--paper-100);
+  box-shadow: var(--shadow-hard-sm);
+}
+.mode-badge.mode-daily {
+  background: var(--stamp-red);
+  animation: pulse 0.6s steps(2) infinite;
+}
+.mode-line {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin-bottom: var(--space-1);
+  padding: 0 var(--space-1);
+  background: var(--ink-500);
+  color: var(--paper-100);
+}
+.mode-line.mode-daily {
+  background: var(--stamp-red);
+}
+.tier-hint {
+  margin-bottom: var(--space-1);
+  color: var(--ink-900);
+}
+.would-stamp {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-1) 0;
+  color: var(--stamp-indigo);
+}
+.would-img {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  opacity: 0.35;
+}
+.dev-light {
+  left: 112px;
 }
