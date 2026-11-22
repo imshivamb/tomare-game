@@ -1,31 +1,53 @@
 import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
 import { context } from '@devvit/web/server';
-import { createPost } from '../core/post';
-import { resetDaily, resetStamps, utcDay } from '../core/daily';
-import { store } from './api';
+import { createDailyPost } from '../core/post';
+import { ensureRoutes, resetDaily, resetStamps, utcDay } from '../core/daily';
+import { store } from '../store';
 
 export const menu = new Hono();
 
+/** Today's post, by hand. Still one per day: if it exists, this just links to it. */
 menu.post('/post-create', async (c) => {
   try {
-    const post = await createPost();
-
-    return c.json<UiResponse>(
-      {
-        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id}`,
-      },
-      200
-    );
+    const day = utcDay(new Date());
+    await ensureRoutes(store, day);
+    const r = await createDailyPost(store, day);
+    if (r.postId) {
+      return c.json<UiResponse>(
+        {
+          showToast: r.status === 'created' ? `Posted: ${r.title}` : `Today's post already exists: ${r.title}`,
+          navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${r.postId.replace(/^t3_/, '')}`,
+        },
+        200,
+      );
+    }
+    return c.json<UiResponse>({ showToast: "Today's post is being created; try again in a moment" }, 200);
   } catch (error) {
     console.error(`Error creating post: ${error}`);
-    return c.json<UiResponse>(
-      {
-        showToast: 'Failed to create post',
-      },
-      400
-    );
+    return c.json<UiResponse>({ showToast: 'Failed to create post' }, 400);
   }
+});
+
+/** Preview (or re-roll) a day's route: a form asks which day. */
+menu.post('/route-preview', async (c) => {
+  return c.json<UiResponse>(
+    {
+      showForm: {
+        name: 'routeForm',
+        form: {
+          title: 'Tomare: daily route',
+          description: 'Preview a day (UTC). Regenerating re-rolls it for everyone who has not played it yet.',
+          fields: [
+            { name: 'day', label: 'Day (YYYY-MM-DD)', type: 'string', defaultValue: utcDay(new Date()) },
+            { name: 'regenerate', label: 'Regenerate this day', type: 'boolean', defaultValue: false },
+          ],
+          acceptLabel: 'Go',
+        },
+      },
+    },
+    200,
+  );
 });
 
 /** Dev tool (moderators): forget my daily run today, so the scored path can be tested again. */

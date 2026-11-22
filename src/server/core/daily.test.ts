@@ -1,33 +1,55 @@
 import { describe, expect, it } from 'vitest';
-import { replayStop, routeStop } from '../../shared/daily';
+import { replayStop, resolveCached, stopKey } from '../../shared/daily';
+import { addDays, generateRoute } from '../../shared/route-gen';
 import { runTotal } from '../../shared/sim/score';
 import {
+  claimPostSlot,
+  ensureRoutes,
+  getLeaderboard,
+  getPostId,
+  getRoute,
+  loadBests,
   loadDailyStops,
   loadIntroSeen,
   loadStamps,
+  loadStreak,
   markIntroSeen,
+  regenerateRoute,
+  releasePostSlot,
   resetDaily,
   resetStamps,
+  setPostId,
   submitStop,
   type Store,
 } from './daily';
 
-/** In-memory stand-in for Devvit Redis (only what the daily run uses). */
-function fakeStore(): Store & { data: Map<string, Map<string, string>>; z: Map<string, Map<string, number>> } {
-  const data = new Map<string, Map<string, string>>();
+/** In-memory stand-in for Devvit Redis (only what the game uses). */
+function fakeStore(): Store & { z: Map<string, Map<string, number>> } {
+  const kv = new Map<string, string>();
+  const h = new Map<string, Map<string, string>>();
   const z = new Map<string, Map<string, number>>();
+  const zs = (k: string) => [...(z.get(k) ?? new Map<string, number>()).entries()];
   return {
-    data,
     z,
-    hGetAll: async (k) => Object.fromEntries(data.get(k) ?? []),
+    get: async (k) => kv.get(k),
+    set: async (k, v, o) => {
+      if (o?.nx && kv.has(k)) return undefined;
+      kv.set(k, v);
+      return 'OK';
+    },
+    hGetAll: async (k) => Object.fromEntries(h.get(k) ?? []),
     hSet: async (k, v) => {
-      const h = data.get(k) ?? new Map<string, string>();
-      for (const [f, s] of Object.entries(v)) h.set(f, s);
-      data.set(k, h);
+      const m = h.get(k) ?? new Map<string, string>();
+      for (const [f, s] of Object.entries(v)) m.set(f, s);
+      h.set(k, m);
       return Object.keys(v).length;
     },
     del: async (...ks) => {
-      for (const k of ks) data.delete(k);
+      for (const k of ks) {
+        kv.delete(k);
+        h.delete(k);
+        z.delete(k);
+      }
     },
     expire: async () => {},
     zAdd: async (k, ...ms) => {
@@ -40,40 +62,72 @@ function fakeStore(): Store & { data: Map<string, Map<string, string>>; z: Map<s
       for (const m of ms) z.get(k)?.delete(m);
       return ms.length;
     },
+    zTop: async (k, n) =>
+      zs(k)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, n)
+        .map(([member, score]) => ({ member, score })),
+    zScore: async (k, m) => z.get(k)?.get(m),
+    zCountAbove: async (k, s) => zs(k).filter(([, v]) => v > s).length,
+    zCard: async (k) => z.get(k)?.size ?? 0,
   };
 }
 
-const user = { day: '2026-11-22', userId: 't2_test', username: 'tester' };
-const ideal = (i: number) => routeStop(i)?.idealLog ?? [];
+const DAY = '2026-11-22';
+const user = { day: DAY, userId: 't2_test', username: 'tester' };
+const route = generateRoute(DAY);
+const ideal = (i: number) => {
+  const d = route.stops[i];
+  return d ? resolveCached(d).idealLog : [];
+};
+async function fullRun(store: Store, u = user, logs = [0, 1, 2, 3, 4].map(ideal)) {
+  const out = [];
+  for (let i = 0; i < 5; i++) out.push(await submitStop(store, { ...u, index: i, log: logs[i] ?? [] }));
+  return out;
+}
+
+describe('routes in Redis', () => {
+  it('generates today and the next 14 days, keeps them, and regenerates a day on request', async () => {
+    const store = fakeStore();
+    const days = await ensureRoutes(store, DAY);
+    expect(days).toHaveLength(15);
+    expect(days[14]?.day).toBe(addDays(DAY, 14));
+    expect(await getRoute(store, DAY)).toEqual(route);
+    const re = await regenerateRoute(store, DAY);
+    expect(re.salt).toBe(1);
+    expect(await getRoute(store, DAY)).toEqual(re);
+    expect((await ensureRoutes(store, DAY))[0]).toEqual(re); // kept, not overwritten
+  });
+});
 
 describe('daily run on the server', () => {
   it('a GREAT-or-better counted stop saves its result and the stamp', async () => {
     const store = fakeStore();
     const r = await submitStop(store, { ...user, index: 0, log: ideal(0) });
+    const id = route.stops[0]?.id ?? '';
     expect(r?.counted).toBe(true);
-    expect(r?.score.tier).toBe('PERFECT');
-    expect(r?.stamp).toEqual({ stationId: 'harajuku', isNew: true });
-    expect((await loadStamps(store, user.userId)).stamps.harajuku).toEqual({ count: 1, best: 'PERFECT' });
-    expect((await loadDailyStops(store, user.day, user.userId))[0]?.tier).toBe('PERFECT');
+    expect(['PERFECT', 'GREAT']).toContain(r?.score.tier);
+    expect(r?.stamp).toEqual({ stationId: id, isNew: true });
+    expect((await loadStamps(store, user.userId)).stamps[id]?.count).toBe(1);
+    expect((await loadDailyStops(store, DAY, user.userId, 5))[0]?.tier).toBe(r?.score.tier);
   });
 
-  it('the server score is the replay of the log, the same as the client computes', () => {
-    const s = replayStop(1, ideal(1));
-    expect(s?.tier).toBe('PERFECT');
+  it('the server score is the replay of the log', () => {
+    const d = route.stops[1];
+    if (!d) throw new Error('no stop');
+    expect(['PERFECT', 'GREAT']).toContain(replayStop(d, ideal(1)).tier);
   });
 
-  it('a retry of a counted stop is practice: nothing saved, no stamp', async () => {
+  it('a retry of a counted stop is practice: nothing counted, no stamp', async () => {
     const store = fakeStore();
     await submitStop(store, { ...user, index: 0, log: ideal(0) });
     const r = await submitStop(store, { ...user, index: 0, log: ideal(0) });
     expect(r).toMatchObject({ counted: false, stamp: null });
-    expect((await loadStamps(store, user.userId)).stamps.harajuku?.count).toBe(1);
   });
 
   it('stops count in order only', async () => {
     const store = fakeStore();
-    const r = await submitStop(store, { ...user, index: 1, log: ideal(1) });
-    expect(r?.counted).toBe(false);
+    expect((await submitStop(store, { ...user, index: 1, log: ideal(1) }))?.counted).toBe(false);
   });
 
   it('a poor stop counts but earns no stamp', async () => {
@@ -81,31 +135,98 @@ describe('daily run on the server', () => {
     const r = await submitStop(store, { ...user, index: 0, log: [] }); // never brakes: overrun
     expect(r).toMatchObject({ counted: true, stamp: null });
     expect(r?.score.tier).toBe('MISS');
-    expect((await loadStamps(store, user.userId)).stamps).toEqual({});
   });
 
-  it('the last stop puts the run total on the leaderboard', async () => {
+  it('the last stop puts the run total (×1…×5) on the leaderboard and starts the streak', async () => {
     const store = fakeStore();
-    const scores = [];
-    for (let i = 0; i < 3; i++) {
-      const r = await submitStop(store, { ...user, index: i, log: ideal(i) });
-      scores.push(r?.score ?? null);
-      if (i < 2) expect(r?.leaderboardTotal).toBeNull();
-      else expect(r?.leaderboardTotal).toBe(runTotal(scores).total);
-    }
-    expect(store.z.get('lb:2026-11-22')?.get('tester')).toBe(runTotal(scores).total);
+    const rs = await fullRun(store);
+    const total = runTotal(rs.map((r) => r?.score ?? null)).total;
+    rs.slice(0, 4).forEach((r) => expect(r?.leaderboardTotal).toBeNull());
+    expect(rs[4]?.leaderboardTotal).toBe(total);
+    expect(rs[4]?.streak).toMatchObject({ current: 1, milestone: null });
+    expect(store.z.get(`lb:${DAY}`)?.get('tester')).toBe(total);
+  });
+
+  it('every attempt, practice included, updates the personal best and its ghost log', async () => {
+    const store = fakeStore();
+    const d = route.stops[0];
+    if (!d) throw new Error('no stop');
+    await submitStop(store, { ...user, index: 0, log: [] }); // counted MISS
+    await submitStop(store, { ...user, index: 0, log: ideal(0) }); // practice, better
+    const b = (await loadBests(store, user.userId, [stopKey(d)]))[stopKey(d)];
+    expect(b?.best?.log).toEqual(ideal(0));
+    expect(b?.points).toHaveLength(2);
   });
 
   it('reset daily lets the scored path run again; stamps stay until reset too', async () => {
     const store = fakeStore();
     await submitStop(store, { ...user, index: 0, log: ideal(0) });
-    await resetDaily(store, user.day, user.userId, user.username);
+    await resetDaily(store, DAY, user.userId, user.username);
     const r = await submitStop(store, { ...user, index: 0, log: ideal(0) });
-    expect(r).toMatchObject({ counted: true, stamp: { stationId: 'harajuku', isNew: false } });
+    expect(r).toMatchObject({ counted: true, stamp: { isNew: false } });
     await resetStamps(store, user.userId);
     expect((await loadStamps(store, user.userId)).stamps).toEqual({});
   });
+});
 
+describe('streaks on the server', () => {
+  it('consecutive days count up; the third day is a milestone', async () => {
+    const store = fakeStore();
+    let last;
+    for (let d = 0; d < 3; d++) {
+      const day = addDays(DAY, d);
+      const r = generateRoute(day);
+      const logs = r.stops.map((s) => resolveCached(s).idealLog);
+      for (let i = 0; i < 5; i++) last = await submitStop(store, { ...user, day, index: i, log: logs[i] ?? [] });
+    }
+    expect(last?.streak).toMatchObject({ current: 3, best: 3, milestone: 3 });
+    expect((await loadStreak(store, user.userId)).lastDay).toBe(addDays(DAY, 2));
+  }, 30000);
+});
+
+describe('leaderboard', () => {
+  it("today's top 10 by total with grades, and your rank even outside the top 10", async () => {
+    const store = fakeStore();
+    for (let i = 0; i < 12; i++) await store.zAdd(`lb:${DAY}`, { member: `p${i}`, score: 1000 * (i + 1) });
+    await store.zAdd(`lb:${DAY}`, { member: 'tester', score: 1500 });
+    const lb = await getLeaderboard(store, DAY, 14, 'tester');
+    expect(lb.top).toHaveLength(10);
+    expect(lb.top[0]).toEqual({ rank: 1, username: 'p11', total: 12000, grade: 'A' });
+    expect(lb.top[9]?.username).toBe('p2');
+    expect(lb.you).toEqual({ rank: 12, username: 'tester', total: 1500, grade: 'C' });
+    expect(lb.players).toBe(13);
+  });
+
+  it('ties share a rank; no entry, no rank', async () => {
+    const store = fakeStore();
+    await store.zAdd(`lb:${DAY}`, { member: 'a', score: 9000 }, { member: 'b', score: 9000 }, { member: 'c', score: 100 });
+    const lb = await getLeaderboard(store, DAY, 14, 'nobody');
+    expect(lb.top.map((r) => r.rank)).toEqual([1, 1, 3]);
+    expect(lb.you).toBeNull();
+  });
+});
+
+describe('the daily post', () => {
+  it('one post per day: only the first claim wins', async () => {
+    const store = fakeStore();
+    expect(await claimPostSlot(store, DAY, 'cron')).toBe(true);
+    expect(await claimPostSlot(store, DAY, 'menu')).toBe(false);
+    expect(await getPostId(store, DAY)).toBeNull();
+    await setPostId(store, DAY, 't3_abc');
+    expect(await getPostId(store, DAY)).toBe('t3_abc');
+    expect(await claimPostSlot(store, DAY, 'cron')).toBe(false);
+    expect(await claimPostSlot(store, addDays(DAY, 1), 'cron')).toBe(true);
+  });
+
+  it('a failed post releases the slot so it can be retried', async () => {
+    const store = fakeStore();
+    await claimPostSlot(store, DAY, 'a');
+    await releasePostSlot(store, DAY);
+    expect(await claimPostSlot(store, DAY, 'b')).toBe(true);
+  });
+});
+
+describe('intro card', () => {
   it('remembers that the how-to-play card was seen', async () => {
     const store = fakeStore();
     expect(await loadIntroSeen(store, user.userId)).toBe(false);

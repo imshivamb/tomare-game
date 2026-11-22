@@ -20,11 +20,21 @@
   "menu": {
     "items": [
       {
-        "label": "Create a new post",
-        "description": "tomare-game",
+        "label": "Tomare: post today's run",
+        "description": "Creates today's post if it doesn't exist (one per day)",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
+      },
+      {
+        "label": "Tomare: preview or regenerate a day",
+        "description": "See (or re-roll) a day's 5-stop route",
+        "location": [
+          "subreddit",
+          "post"
+        ],
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/route-preview"
       },
       {
         "label": "Tomare: reset my daily run (dev)",
@@ -49,7 +59,7 @@
     ]
   },
   "forms": {
-    "exampleForm": "/internal/form/example-submit"
+    "routeForm": "/internal/form/route-submit"
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"
@@ -57,5 +67,13 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch"
+  },
+  "scheduler": {
+    "tasks": {
+      "daily-post": {
+        "endpoint": "/internal/scheduler/daily-post",
+        "cron": "0 0 * * *"
+      }
+    }
   }
 }
