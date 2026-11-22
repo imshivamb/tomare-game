@@ -7,11 +7,12 @@ Rules (ART.md + playtest notes):
 - No landmark taller than about 60% of the sky: tops at y >= 72. Shinjuku's towers are the exception.
 - Solid, not flat: rectangles get a darker shade side (right) and a highlight edge (left); a final
   pass shades the right edge of every silhouette.
-- Night: windows and lamps lit with lamp-300. Rain: the day shapes in the rain palette.
+- Night: windows lit with lamp-300, plus each station's own lights (draw_lights: neon, screens,
+  lanterns, beacons, headlights) with glows. Rain: the day shapes in the rain palette.
 
 Each draw function returns the hero box (x0, y0, x1, y1) used to cut the stamp motif.
 """
-import random, zlib
+import math, random, zlib
 from PIL import Image, ImageDraw
 from gen import C, mix, shade
 
@@ -238,15 +239,23 @@ def tabata(d, col, n, rnd):
         R(d, gx, 110, gx + 53, 113, col('steel-500'))
         for k in range(gx + 4, gx + 50, 6):
             d.line([k, 113, k + 3, 110], fill=col('steel-300'))
-    body = col('paper-100')
-    R(d, 120, 150, 330, 170, body)
-    d.polygon([(330, 150), (372, 168), (372, 170), (330, 170)], fill=body)
-    R(d, 120, 162, 372, 164, col('glass-500'))
-    for x in range(126, 326, 8):
-        R(d, x, 154, x + 4, 157, C['lamp-300'] if n else col('glass-500'))
-    R(d, 338, 154, 348, 158, col('ink-700'))
-    R(d, 120, 170, 372, 172, col('ink-700'))
-    return (230, 110, 372, 172)
+    # a green-and-white northern bullet train (long nose, pink waist stripe), unlike Shinagawa's
+    # white-and-blue one; a second set waits on the next road behind it
+    R(d, 150, 138, 300, 148, col('steel-300'))
+    d.polygon([(300, 138), (330, 146), (330, 148), (300, 148)], fill=col('steel-300'))
+    for x in range(156, 296, 8):
+        R(d, x, 140, x + 3, 142, C['lamp-300'] if n else col('glass-500'))
+    green, white = col('leaf-500'), col('paper-100')
+    R(d, 120, 150, 320, 170, white)
+    R(d, 120, 150, 320, 158, green)
+    d.polygon([(320, 150), (376, 168), (376, 170), (320, 170)], fill=white)
+    d.polygon([(320, 150), (360, 162), (320, 158)], fill=green)
+    R(d, 120, 161, 376, 162, col('pink-300'))
+    for x in range(126, 316, 8):
+        R(d, x, 153, x + 4, 156, C['lamp-300'] if n else col('glass-500'))
+    R(d, 330, 154, 342, 157, col('ink-700'))
+    R(d, 120, 170, 376, 172, col('ink-700'))
+    return (230, 110, 376, 172)
 
 
 def komagome(d, col, n, rnd):
@@ -511,8 +520,13 @@ def meguro(d, col, n, rnd):
 def gotanda(d, col, n, rnd):
     # the Ikegami line platform on top of a station building: a small train on the roof
     block(d, 180, 118, 300, G, col('mid-300'), side=3)
-    windows(d, 184, 124, 296, G - 4, col('mid-300'), n, rnd, sx=6, sy=7, w=3, h=3)
+    windows(d, 184, 130, 296, G - 4, col('mid-300'), n, rnd, sx=6, sy=7, w=3, h=3)
+    R(d, 180, 121, 300, 125, col('yamanote-700'))              # the station building's line-colour band
     R(d, 176, 114, 304, 118, col('concrete-300'))
+    for px in (188, 290):                                       # the rooftop line's catenary
+        R(d, px, 86, px + 1, 114, col('steel-500'))
+    R(d, 184, 88, 296, 88, col('ink-700'))
+    R(d, 238, 88, 239, 98, col('ink-700'))                      # pantograph up to the wire
     body = col('yamanote-700')
     block(d, 196, 98, 282, 114, col('paper-100'))
     R(d, 196, 108, 282, 110, body)
@@ -530,7 +544,15 @@ def osaki(d, col, n, rnd):
         block(d, x, top, x + w, G, col('glass-500'), side=3)
         for y in range(top + 3, G, 4):
             R(d, x + 2, y, x + w - 3, y, C['lamp-300'] if n and rnd.random() < .5 else mix(col('glass-500'), C['paper-100'], .2))
+    # three different tops: a sloped crown, a flat one, a stepped one
+    d.polygon([(149, 89), (191, 89), (149, 101)], fill=(0, 0, 0, 0))
+    R(d, 318, 85, 334, 97, (0, 0, 0, 0))
+    R(d, 214, 76, 264, 78, col('steel-100'))
     d.arc([140, 140, 340, 180], 180, 360, fill=col('steel-100'), width=3)
+    # ThinkPark's planted forest along the deck
+    for x, r in ((136, 9), (154, 11), (200, 9), (276, 10), (342, 11), (362, 8)):
+        R(d, x - 1, G - r, x + 1, G, col('wood-700'))
+        crown(d, x, G - r - 4, r, col('leaf-500'), col('leaf-300'))
     return (150, 76, 334, G)
 
 
@@ -569,7 +591,19 @@ def takanawa(d, col, n, rnd):
 
 
 def tamachi(d, col, n, rnd):
-    # Shibaura canal with roofed yakatabune boats and their lanterns, offices behind
+    # Shibaura canal with roofed yakatabune boats and their lanterns, offices behind, and the
+    # white towers of the Rainbow Bridge out over the bay
+    br = col('steel-100')
+    for tx in (196, 286):
+        R(d, tx - 3, 116, tx + 3, 160, br)
+        R(d, tx - 3, 124, tx + 3, 125, shade(br, .8)); R(d, tx - 3, 140, tx + 3, 141, shade(br, .8))
+    R(d, 110, 158, 370, 160, br)
+    for x0, y0, x1, y1, sag in ((110, 152, 196, 117, 6), (196, 117, 286, 117, 26), (286, 117, 370, 152, 6)):
+        pts = []
+        for k in range(21):
+            t = k / 20
+            pts.append((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t + sag * 4 * t * (1 - t)))
+        d.line(pts, fill=shade(br, .85))
     for x, top, w in ((140, 112, 40), (300, 104, 44), (220, 120, 40)):
         block(d, x, top, x + w, G - 14, col('mid-300'))
         windows(d, x + 3, top + 4, x + w - 3, G - 14, col('mid-300'), n, rnd)
@@ -645,6 +679,341 @@ def yurakucho(d, col, n, rnd):
     return (150, 92, 340, G)
 
 
+# ---------------------------------------------------------------- night lights
+# Drawn on their own layer after the shading and haze, so they stay bright and keep soft glows:
+# each station gets its own lights (screens, neon, lanterns, beacons, headlights), not just a darker
+# palette. Glows are stepped discs of the light's own token colour at partial alpha.
+
+def _glow_box(L, x0, y0, x1, y1, c, r, a, oval=False):
+    """Stepped halo around a box (rounded) or, for big soft light, an oval around it."""
+    w, h = x1 - x0 + 1 + 2 * r, y1 - y0 + 1 + 2 * r
+    lay = Image.new('RGBA', (w, h)); g = ImageDraw.Draw(lay)
+    k = max(1, r // 2)
+    if oval:
+        g.ellipse([0, 0, w - 1, h - 1], fill=c[:3] + (a // 3,))
+        g.ellipse([r - k, r - k, w - 1 - r + k, h - 1 - r + k], fill=c[:3] + (a * 2 // 3,))
+    else:
+        g.rounded_rectangle([0, 0, w - 1, h - 1], radius=r, fill=c[:3] + (a // 3,))
+        g.rounded_rectangle([r - k, r - k, w - 1 - r + k, h - 1 - r + k], radius=k, fill=c[:3] + (a * 2 // 3,))
+    L.alpha_composite(lay, (x0 - r, y0 - r))
+
+
+def light(L, x, y, c, r=3, w=1, h=1, a=120):
+    """A light: a solid core w x h at (x, y) with a stepped halo of radius r."""
+    if r:
+        _glow_box(L, x, y, x + w - 1, y + h - 1, c, r, a)
+    ImageDraw.Draw(L).rectangle([x, y, x + w - 1, y + h - 1], fill=c[:3] + (255,))
+
+
+def beacon(L, x, y):
+    """Red aircraft warning light on a rooftop."""
+    light(L, x, y, C['cap-500'], r=2, w=2, h=2, a=150)
+
+
+def chochin(L, x, y, c, r=4):
+    """A lit paper lantern (4 x 6) with dark caps."""
+    light(L, x, y, c, r=r, w=4, h=6)
+    g = ImageDraw.Draw(L)
+    g.rectangle([x + 1, y + 1, x + 2, y + 4], fill=C['lamp-300'])
+    g.rectangle([x, y, x + 3, y], fill=C['ink-900']); g.rectangle([x, y + 5, x + 3, y + 5], fill=C['ink-900'])
+
+
+def neon(L, x0, y0, x1, y1, c, gaps=3):
+    """A blank neon sign: a glowing panel with dark blocks standing in for (unreadable) letters."""
+    _glow_box(L, x0, y0, x1, y1, c, 3, 140)
+    g = ImageDraw.Draw(L)
+    g.rectangle([x0, y0, x1, y1], fill=c[:3] + (255,))
+    vertical = (y1 - y0) > (x1 - x0)
+    for k in range(gaps):
+        if vertical:
+            yy = y0 + 2 + k * (y1 - y0 - 2) // gaps
+            g.rectangle([x0 + 1, yy, x1 - 1, yy + 1], fill=shade(c, .55))
+        else:
+            xx = x0 + 2 + k * (x1 - x0 - 2) // gaps
+            g.rectangle([xx, y0 + 1, xx + 1, y1 - 1], fill=shade(c, .55))
+
+
+def bulbs(L, pts, c, r=2):
+    for x, y in pts:
+        light(L, int(x), int(y), c, r=r, a=110)
+
+
+def catenary_pts(x0, x1, y, sag, step):
+    out = []
+    for x in range(x0, x1 + 1, step):
+        t = (x - x0) / max(1, x1 - x0)
+        out.append((x, y + sag * 4 * t * (1 - t)))
+    return out
+
+
+def stone_lantern(L, x, y):
+    """A toro: stone cap, lit fire box, post (y = its foot)."""
+    g = ImageDraw.Draw(L); s = shade(C['steel-500'], .6)
+    g.rectangle([x - 4, y - 16, x + 4, y - 14], fill=s)
+    g.rectangle([x - 3, y - 13, x + 3, y - 9], fill=s)
+    light(L, x - 1, y - 12, C['lamp-300'], r=5, w=3, h=2)
+    g.rectangle([x - 1, y - 8, x + 1, y], fill=s)
+    g.rectangle([x - 3, y - 1, x + 3, y], fill=s)
+
+
+def street_lamp(L, x, y, h=30):
+    g = ImageDraw.Draw(L)
+    g.rectangle([x, y - h, x + 1, y], fill=shade(C['ink-700'], .8))
+    light(L, x - 1, y - h - 4, C['lamp-300'], r=6, w=4, h=4)
+
+
+def lights_tokyo(L, rnd):
+    beacon(L, 166, 86); beacon(L, 319, 80)
+    for cx in (140, 340):
+        bulbs(L, [(cx + 17 * math.cos(a), 118 - 17 * math.sin(a)) for a in [i * math.pi / 8 for i in range(9)]],
+              C['lamp-300'], r=1)
+    light(L, 124, 174, C['lamp-300'], r=4, w=232, h=2, a=90)
+
+
+def lights_kanda(L, rnd):
+    for ax in range(118, 356, 34):
+        lx = ax + 26
+        if lx < 362:
+            chochin(L, lx - 2, 155, C['cap-500'], r=5)
+        light(L, ax + 4, 176, C['lamp-300'], r=3, w=15, h=1, a=90)
+
+
+def lights_akihabara(L, rnd):
+    cols = [C['pink-300'], C['glass-100'], C['tactile-400'], C['yamanote-300'], C['mark-500']]
+    x = 150
+    for i, (bw, top) in enumerate(((34, 96), (40, 84), (46, 76), (36, 90), (30, 104))):
+        vx = x + bw - 8
+        neon(L, vx, max(TOP + 3, top - 8), vx + 5, top + 34, cols[i % len(cols)], gaps=5)
+        for y in range(top + 6, G - 10, 24):
+            neon(L, x + 3, y, x + bw - 10, y + 6, cols[(i + y // 24) % len(cols)], gaps=3)
+        x += bw + 2
+    neon(L, 194, 120, 220, 136, C['glass-100'], gaps=0)                # the big screen
+    g = ImageDraw.Draw(L)
+    for k in range(5):
+        g.rectangle([196 + k * 5, 124 + (k % 2) * 4, 199 + k * 5, 128 + (k % 2) * 4], fill=cols[k % 4][:3] + (255,))
+
+
+def lights_okachimachi(L, rnd):
+    for sx in range(124, 356, 29):
+        bulbs(L, catenary_pts(sx + 1, sx + 25, 148, 3, 6), C['lamp-300'])
+    for px in range(130, 360, 46):
+        light(L, px + 2, 129, C['glass-100'], r=3, w=3, h=1, a=80)    # fluorescent tubes under the deck
+
+
+def lights_ueno(L, rnd):
+    for lx in range(120, 360, 16):
+        chochin(L, lx + 6, 152, C['lamp-300'], r=5)
+    for i in range(5):
+        y = G - 18 - i * 18; w = 44 - i * 5
+        light(L, 240 - w // 2 - 4, y + 2, C['gold-400'], r=2, a=120)
+        light(L, 240 + w // 2 + 3, y + 2, C['gold-400'], r=2, a=120)
+
+
+def lights_uguisudani(L, rnd):
+    stone_lantern(L, 168, G); stone_lantern(L, 312, G)
+    bulbs(L, [(x, 141) for x in range(196, 290, 14)], C['lamp-300'], r=2)  # hanging temple lamps
+    light(L, 350, 116, C['yamanote-300'], r=3, w=2, h=1, a=120)            # the warbler, in a spotlight
+
+
+def lights_nippori(L, rnd):
+    for x in range(130, 226, 32):
+        chochin(L, x + 12, 142, C['lamp-300'], r=4)
+    light(L, 306, 159, C['tactile-400'], r=1); light(L, 308, 159, C['tactile-400'], r=1)  # the cat's eyes
+    street_lamp(L, 236, G, 26)
+
+
+def lights_nishinippori(L, rnd):
+    chochin(L, 212, 140, C['lamp-300'], r=5); chochin(L, 264, 140, C['lamp-300'], r=5)
+    bulbs(L, [(240 - k * 9, 156 + k * 3) for k in range(1, 10)], C['lamp-300'], r=2)  # path lamps down the hill
+    light(L, 353, 107, C['lamp-300'], r=7, w=5, h=5, a=110)                          # the clock face
+
+
+def lights_tabata(L, rnd):
+    for gx in (140, 230, 320):
+        for x in (gx + 1, gx + 51):
+            light(L, x - 1, 106, C['steel-100'], r=6, w=3, h=2, a=110)               # floodlights on the gantries
+    light(L, 112, 150, C['cap-500'], r=2, w=2, h=2); light(L, 112, 155, C['yamanote-300'], r=2, w=2, h=2)  # signal
+    light(L, 372, 166, C['lamp-300'], r=7, w=3, h=2, a=150)                             # headlight
+
+
+def lights_komagome(L, rnd):
+    _glow_box(L, 186, 92, 294, 144, C['sakura-200'], 12, 90, oval=True)                          # the weeping cherry light-up
+    for x in (222, 258):
+        light(L, x, 176, C['lamp-300'], r=8, w=2, h=2, a=120)                           # spotlights at its foot
+    g = ImageDraw.Draw(L)
+    for y, x0, x1 in ((173, 150, 190), (177, 158, 182), (181, 164, 176)):           # reflection in the pond
+        g.rectangle([x0, y, x1, y], fill=C['sakura-200'][:3] + (170,))
+    light(L, 357, 158, C['lamp-300'], r=4, w=6, h=2)
+
+
+def lights_sugamo(L, rnd):
+    light(L, 122, 137, C['tactile-400'], r=3, w=236, h=1, a=90)                       # the arch's light strip
+    for x in range(150, 350, 20):
+        chochin(L, x, 138, C['cap-500'], r=4)
+    light(L, 230, 146, C['lamp-300'], r=6, w=20, h=14, a=110)                           # temple doors
+    light(L, 306, 166, C['lamp-300'], r=3)                                              # a candle for the jizo
+
+
+def lights_otsuka(L, rnd):
+    light(L, 286, 158, C['lamp-300'], r=7, w=3, h=3, a=150)                           # tram headlight
+    light(L, 228, 129, C['mark-500'], r=2, w=24, h=2, a=120)                            # destination sign
+    light(L, 252, 104, C['glass-100'], r=3)                                             # a spark on the wire
+    street_lamp(L, 132, G, 34); street_lamp(L, 352, G, 34)
+
+
+def lights_ikebukuro(L, rnd):
+    beacon(L, 216, 74); beacon(L, 263, 74)
+    for ex in (339, 347):
+        light(L, ex + 2, 146, C['tactile-400'], r=4, w=2, h=2, a=140)                   # the owl's eyes
+    neon(L, 178, 136, 210, 139, C['pink-300'], gaps=4)
+
+
+def lights_mejiro(L, rnd):
+    street_lamp(L, 184, G, 26); street_lamp(L, 296, G, 26)
+    light(L, 236, 114, C['lamp-300'], r=6, w=9, h=9, a=110)                           # the gable's round window
+
+
+def lights_takadanobaba(L, rnd):
+    light(L, 236, 107, C['lamp-300'], r=8, w=9, h=9, a=130)                           # the clock
+    beacon(L, 239, 74)
+    light(L, 228, 144, C['lamp-300'], r=6, w=1, h=1, a=80); light(L, 252, 144, C['lamp-300'], r=6, w=1, h=1, a=80)
+
+
+def lights_shinokubo(L, rnd):
+    cols = [C['pink-300'], C['glass-100'], C['cap-500'], C['tactile-400']]
+    x = 140
+    for i, (bw, top) in enumerate(((40, 120), (50, 106), (44, 114), (38, 124))):
+        neon(L, x + bw - 6, top + 2, x + bw - 3, top + 30, cols[i], gaps=4)
+        neon(L, x + 4, G - 18, x + bw - 8, G - 14, cols[(i + 1) % 4], gaps=3)
+        x += bw + 2
+    bulbs(L, [(fx, 103 + (k % 2)) for k, fx in enumerate(range(140, x, 6))], C['lamp-300'], r=1)
+
+
+def lights_shinjuku(L, rnd):
+    for x, top, w in ((150, 40, 34), (192, 28, 30), (290, 50, 28), (340, 44, 34)):
+        beacon(L, x + w // 2 - 1, top + 1)
+    g = ImageDraw.Draw(L)
+    for y in range(26, 178, 12):                                                      # the cocoon's lit lattice
+        g.arc([224, y - 40, 256, y + 40], 210, 330, fill=C['glass-100'][:3] + (200,))
+    beacon(L, 239, 16)
+    light(L, 268, 62, C['lamp-300'], r=6, w=9, h=9, a=110)
+    cols = [C['pink-300'], C['tactile-400'], C['cap-500'], C['glass-100'], C['yamanote-300']]
+    for k, x in enumerate(range(122, 378, 14)):                                       # Kabukicho at street level
+        neon(L, x, 168 - (k % 3) * 3, x + 8, 172 - (k % 3) * 3, cols[k % 5], gaps=2)
+
+
+def lights_yoyogi(L, rnd):
+    beacon(L, 239, 74); beacon(L, 224, 85); beacon(L, 255, 85)
+    light(L, 235, 89, C['lamp-300'], r=6, w=11, h=9, a=110)
+    bulbs(L, [(300 + k * 3, 150 - k * 2.2) for k in range(11)] + [(330 + k * 3, 128 + k * 2.2) for k in range(11)],
+          C['lamp-300'], r=1)                                                         # the suspension roof's cables
+
+
+def lights_harajuku(L, rnd):
+    _glow_box(L, 144, 80, 152, 88, C['paper-100'], 8, 70, oval=True)                             # moonlight
+    for x in (194, 286):
+        stone_lantern(L, x, G)
+    light(L, 216, 176, C['lamp-300'], r=5, w=48, h=1, a=70)                             # the gravel path, lit
+
+
+def lights_shibuya(L, rnd):
+    for (a, b, c_, e), base, dots in (((216, 96, 274, 124), C['glass-100'], [C['pink-300'], C['tactile-400']]),
+                                      ((216, 130, 274, 150), C['yamanote-300'], [C['stamp-indigo'], C['paper-100']])):
+        neon(L, a, b, c_, e, base, gaps=0)
+        g = ImageDraw.Draw(L)
+        for i in range(9):
+            sx, sy = rnd.randint(a + 1, c_ - 10), rnd.randint(b + 1, e - 5)
+            g.rectangle([sx, sy, sx + rnd.randint(3, 9), sy + rnd.randint(2, 4)], fill=dots[i % 2][:3] + (255,))
+    neon(L, 157, 106, 163, 166, C['cap-500'], gaps=7)
+    light(L, 148, 100, C['lamp-300'], r=3, w=26, h=1, a=90)                             # the cylinder's crown
+    street_lamp(L, 294, G, 30)
+    light(L, 300, 176, C['lamp-300'], r=4, w=78, h=1, a=70)                              # the crossing, lit
+
+
+def lights_ebisu(L, rnd):
+    g = ImageDraw.Draw(L)
+    g.arc([228, 74, 264, 90], 180, 360, fill=C['lamp-300'][:3] + (255,))               # the tower's lit crown
+    beacon(L, 245, 76)
+    # the great crystal chandelier in the square
+    _glow_box(L, 238, 148, 254, 172, C['lamp-300'], 7, 110, oval=True)
+    for row, (y, half) in enumerate(((150, 3), (154, 6), (158, 9), (162, 10), (166, 8), (170, 4))):
+        for x in range(246 - half, 247 + half, 2):
+            g.point((x + row % 2, y), fill=(C['glass-100'] if (x + row) % 4 else C['paper-100'])[:3] + (255,))
+
+
+def lights_meguro(L, rnd):
+    g = ImageDraw.Draw(L)
+    for lx in range(116, 368, 14):
+        chochin(L, lx, 150, C['pink-300'], r=5)                                         # bonbori lanterns
+        g.rectangle([lx, 174, lx + 3, 174], fill=C['pink-300'][:3] + (200,))            # their reflections
+        g.rectangle([lx + 1, 176, lx + 2, 176], fill=C['pink-300'][:3] + (140,))
+
+
+def lights_gotanda(L, rnd):
+    neon(L, 160, 116, 164, 150, C['pink-300'], gaps=4)
+    neon(L, 322, 110, 326, 144, C['glass-100'], gaps=4)
+    light(L, 182, 122, C['lamp-300'], r=3, w=116, h=2, a=90)                             # the station's lit band
+    light(L, 282, 104, C['lamp-300'], r=4, w=2, h=2, a=140)                               # the rooftop train's lamp
+    light(L, 238, 89, C['glass-100'], r=3)                                                # pantograph spark
+
+
+def lights_osaki(L, rnd):
+    beacon(L, 168, 102); beacon(L, 238, 79); beacon(L, 306, 88)
+    bulbs(L, [(240 + 99 * math.cos(a), 160 - 19 * math.sin(a)) for a in [math.pi * k / 14 for k in range(1, 14)]],
+          C['lamp-300'], r=2)                                                             # lamps along the deck
+    for x in (154, 276, 342):
+        light(L, x, 176, C['yamanote-300'], r=6, w=1, h=1, a=70)                          # uplit trees
+
+
+def lights_shinagawa(L, rnd):
+    beacon(L, 186, 86); beacon(L, 235, 78); beacon(L, 284, 86)
+    light(L, 356, 175, C['lamp-300'], r=7, w=3, h=2, a=150)
+    light(L, 122, 172, C['glass-100'], r=3, w=236, h=1, a=60)                             # platform edge lights
+
+
+def lights_takanawa(L, rnd):
+    beacon(L, 169, 98); beacon(L, 321, 92)
+    pts = [(170, 150)] + [(x, 120 if i % 2 == 0 else 132) for i, x in enumerate(range(180, 320, 14))] + [(320, 150)]
+    ImageDraw.Draw(L).line(pts, fill=C['lamp-300'][:3] + (255,))                         # the folds, lit from below
+    light(L, 174, 152, C['lamp-300'], r=5, w=142, h=1, a=90)
+
+
+def lights_tamachi(L, rnd):
+    for tx in (196, 286):
+        beacon(L, tx - 1, 116)
+    for x0, y0, x1, y1, sag in ((110, 152, 196, 117, 6), (196, 117, 286, 117, 26), (286, 117, 370, 152, 6)):
+        bulbs(L, [(x0 + (x1 - x0) * k / 10, y0 + (y1 - y0) * k / 10 + sag * 4 * (k / 10) * (1 - k / 10)) for k in range(1, 10)],
+              C['paper-100'], r=1)                                                         # the bridge's cable lights
+    g = ImageDraw.Draw(L)
+    for bx in (160, 250):
+        for k in range(bx + 8, bx + 54, 8):
+            chochin(L, k, 157, C['cap-500'], r=3)
+            g.rectangle([k, 176, k + 3, 176], fill=C['cap-500'][:3] + (170,))            # reflections
+
+
+def lights_hamamatsucho(L, rnd):
+    beacon(L, 239, 74)
+    _glow_box(L, 222, 100, 258, 172, C['mark-500'], 10, 60, oval=True)                             # the tower's orange glow
+    light(L, 334, 160, C['lamp-300'], r=5, w=12, h=6, a=100)                              # the gate, lit
+
+
+def lights_shimbashi(L, rnd):
+    light(L, 186, 145, C['lamp-300'], r=8, w=6, h=6, a=150)                              # the SL's headlamp
+    neon(L, 164, 110, 168, 150, C['cap-500'], gaps=5)
+    neon(L, 340, 104, 344, 144, C['pink-300'], gaps=5)
+    for x in (180, 300):
+        light(L, x, 168, C['lamp-300'], r=6, w=2, h=1, a=90)                               # plinth spotlights
+
+
+def lights_yurakucho(L, rnd):
+    for ax in range(136, 352, 30):
+        chochin(L, ax + 9, 152, C['cap-500'], r=5)
+        light(L, ax + 5, 175, C['lamp-300'], r=3, w=12, h=1, a=90)
+
+
+NIGHT_LIGHTS = {name[7:]: fn for name, fn in globals().items() if name.startswith('lights_')}
+
+
 LANDMARKS = {
     'tokyo': tokyo, 'kanda': kanda, 'akihabara': akihabara, 'okachimachi': okachimachi, 'ueno': ueno,
     'uguisudani': uguisudani, 'nippori': nippori, 'nishinippori': nishinippori, 'tabata': tabata,
@@ -673,6 +1042,18 @@ def solidify(im):
             elif l1:
                 px[x, y] = mix(p, C['paper-100'], .25)
     return im
+
+
+def draw_lights(station, theme):
+    """Night only: the station's own lights on a transparent layer, composited after the haze."""
+    if theme != 'night':
+        return None
+    L = Image.new('RGBA', (W, IH))
+    NIGHT_LIGHTS[station](L, random.Random(zlib.crc32(station.encode()) % 1000 + 1))
+    bbox = L.getbbox()
+    if station not in TALL_OK and bbox and bbox[1] < TOP:
+        raise ValueError(f'{station}: night lights top y {bbox[1]} above the {TOP} px cap')
+    return L
 
 
 def draw(station, theme, col):

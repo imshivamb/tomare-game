@@ -296,7 +296,10 @@ def landmark(station, theme):
         for x in range(im.size[0]):
             p = px[x, y]
             if p[3]:
-                px[x, y] = mix(p, sky, .12)
+                px[x, y] = mix(p, sky, .12)[:3] + (p[3],)
+    lights = landmarks.draw_lights(station, theme)
+    if lights:
+        im.alpha_composite(lights)
     return im, hero
 
 
