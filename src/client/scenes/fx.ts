@@ -56,8 +56,11 @@ export class Crew {
     wobble: number;
     stand: string;
     lean: string;
+    cheer: string;
     baseX: number;
     fallen: boolean;
+    /** A reaction owns the sprite: the sway leaves it alone. */
+    busy: boolean;
   }[] = [];
 
   constructor(
@@ -75,8 +78,10 @@ export class Crew {
         wobble: p.wobble,
         stand: p.stand,
         lean: p.lean,
+        cheer: p.cheer,
         baseX: img.x,
         fallen: false,
+        busy: false,
       });
     }
   }
@@ -84,7 +89,7 @@ export class Crew {
   /** A comedic "feel" link: the platform crowd reacts to how hard you brake. */
   update(feltKmhs: number, dt: number): void {
     for (const p of this.people) {
-      if (p.fallen) continue;
+      if (p.fallen || p.busy) continue;
       const x = p.spring.update(feltKmhs * 0.45 * p.wobble, dt);
       if (x > 0.7) p.img.setTexture(p.lean).setFlipX(false);
       else if (x < -0.7) p.img.setTexture(p.lean).setFlipX(true);
@@ -114,16 +119,64 @@ export class Crew {
     });
   }
 
-  hop(): void {
+  /** PERFECT: arms up and a double hop, staggered along the platform. */
+  cheer(): void {
     this.people.forEach((p, i) => {
+      if (p.fallen) return;
+      p.busy = true;
+      p.img.setTexture(p.cheer).setFlipX(false).setX(p.baseX);
       this.scene.tweens.add({
         targets: p.img,
         y: LAYOUT.feetY - 4,
         duration: 110,
         delay: i * 60,
         yoyo: true,
-        repeat: 1,
+        repeat: 2,
         ease: 'Quad.easeOut',
+      });
+    });
+  }
+
+  /** GREAT: a small approving nod (a 1-2 px dip, twice). */
+  nod(): void {
+    this.people.forEach((p, i) => {
+      if (p.fallen) return;
+      p.busy = true;
+      p.img.setTexture(p.stand).setFlipX(false).setX(p.baseX);
+      this.scene.tweens.add({
+        targets: p.img,
+        scaleY: 0.88,
+        duration: 120,
+        delay: 80 + i * 50,
+        yoyo: true,
+        repeat: 1,
+        ease: 'Quad.easeInOut',
+      });
+    });
+  }
+
+  /** Overrun: everyone stumbles toward the front of the train, then shakes their head. */
+  stumble(): void {
+    this.people.forEach((p, i) => {
+      if (p.fallen) return;
+      p.busy = true;
+      p.img.setTexture(p.lean).setFlipX(false);
+      this.scene.tweens.add({
+        targets: p.img,
+        x: p.baseX + 3,
+        angle: 10,
+        duration: 140,
+        delay: i * 40,
+        yoyo: true,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          p.img.setTexture(p.stand).setX(p.baseX).setAngle(0);
+          // Head shake: look left, right, left, right.
+          for (let k = 0; k < 5; k++) {
+            this.scene.time.delayedCall(250 + k * 130, () => p.img.setFlipX(k % 2 === 0));
+          }
+          this.scene.time.delayedCall(250 + 5 * 130, () => p.img.setFlipX(false));
+        },
       });
     });
   }

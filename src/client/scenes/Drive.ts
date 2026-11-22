@@ -12,6 +12,8 @@ import {
   FX,
   LANDMARKS,
   LAYOUT,
+  STAMPS,
+  assetUrl,
   PARALLAX,
   SPRITES,
   TEXT,
@@ -593,6 +595,7 @@ export class Drive extends Scene {
     if (!this.overrunShown && this.s.posM > this.stop.platformEndM) {
       this.overrunShown = true;
       this.attendant.setFlipX(false); // turns to watch the train slide past
+      this.crew.stumble();
       this.hud.showBanner('OVERRUN', 'Sorry for the inconvenience.');
       this.cameras.main.shake(450, CAM.overrunShake);
       this.sfx.scratch();
@@ -637,7 +640,7 @@ export class Drive extends Scene {
     const broke = mult > 1 && !keepsStreak(sc.tier);
     const reveal = () =>
       this.reveal(sc, mult, nextMult, broke, cmp.stop.newBest, cmp.stop.improvement, () =>
-        this.showResult(sc, mult, cmp.stop),
+        this.showResult(sc, mult, cmp.stop, cmp.stamp),
       );
 
     if (!this.s.stopped) {
@@ -711,12 +714,14 @@ export class Drive extends Scene {
       this.attendant.setTexture(SPRITES.attendantPoint.key).setFlipX(true);
       const p = this.toScreen(this.attendant.x, this.attendant.y - 20);
       this.hud.showCall(p.x, p.y);
-      this.crew.hop();
+      this.crew.cheer();
+      this.sfx.cheer();
       this.confetti.burst(this.mToX(this.stop.markM), LAYOUT.trainY - 4);
     }
     if (great) {
       this.sfx.stampThud();
       this.sfx.stationChime();
+      if (sc.tier === 'GREAT' && !sc.fell) this.crew.nod();
     } else if (sc.fails.includes('short')) {
       this.hud.showBanner('STOPPED SHORT', 'The doors open onto gravel.');
       this.sfx.thud();
@@ -787,6 +792,7 @@ export class Drive extends Scene {
     sc: StopScore,
     mult: number,
     compare: ReturnType<RunState['record']>['stop'],
+    stamp: { isNew: boolean } | null,
   ): void {
     this.phase = 'result';
     this.pullBack();
@@ -799,6 +805,7 @@ export class Drive extends Scene {
       guide: this.guideText(),
       compare,
       isLast: this.run.isLast,
+      stamp: stamp && STAMPS[this.stop.id] ? { url: assetUrl(STAMPS[this.stop.id] ?? ''), isNew: stamp.isNew } : null,
     });
   }
 }

@@ -9,6 +9,7 @@ import {
   type StopRecord,
 } from '../shared/progress';
 import type { InputLog } from '../shared/sim/replay';
+import { addStamp, type StampBook } from '../shared/stamps';
 import { resolveStop, STAGE1_ROUTE } from '../shared/sim/route';
 import { multipliers, runTotal, type RunTotal, type StopScore } from '../shared/sim/score';
 import type { Stop, StopDef } from '../shared/sim/stop';
@@ -24,6 +25,8 @@ export class RunState {
   constructor(
     public progress: Progress,
     private readonly save: (p: Progress) => void,
+    public stamps: StampBook,
+    private readonly saveStamps: (b: StampBook) => void,
     private readonly defs: readonly StopDef[] = STAGE1_ROUTE,
   ) {
     this.results = defs.map(() => null);
@@ -60,8 +63,16 @@ export class RunState {
     return def ? (this.progress.stops[def.id]?.best ?? null) : null;
   }
 
-  /** Records a finished stop; compares it to your bests first. Saves progress. */
-  record(score: StopScore, log: InputLog): { stop: StopComparison; run: RunComparison | null } {
+  /** The route's stops, for the stamp book. */
+  get route(): readonly StopDef[] {
+    return this.defs;
+  }
+
+  /** Records a finished stop; compares it to your bests first, stamps a GREAT or better. Saves. */
+  record(
+    score: StopScore,
+    log: InputLog,
+  ): { stop: StopComparison; run: RunComparison | null; stamp: { isNew: boolean } | null } {
     this.results[this.index] = score;
     this.attempts[this.index] = (this.attempts[this.index] ?? 0) + 1;
     const id = this.stop().id;
@@ -77,7 +88,12 @@ export class RunState {
     }
     this.progress = { ...this.progress, stops, run: runH };
     this.save(this.progress);
-    return { stop, run };
+    const st = addStamp(this.stamps, id, score.tier);
+    if (st.earned) {
+      this.stamps = st.book;
+      this.saveStamps(st.book);
+    }
+    return { stop, run, stamp: st.earned ? { isNew: st.isNew } : null };
   }
 
   /** Highest multiplier reached in this run. */

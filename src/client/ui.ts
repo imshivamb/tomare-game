@@ -15,10 +15,11 @@ type Handlers = {
   onShowRun: () => void;
   onRunAgain: () => void;
   onShare: () => void;
+  onStampBook: () => void;
   onMuteToggle: () => boolean;
   /** First touch anywhere (unlock audio). */
   onFirstInput: () => void;
-  sfx: { countTick: () => void; stampThud: () => void };
+  sfx: { countTick: () => void; stampThud: () => void; gradeS: () => void };
 };
 
 export type DriveReadouts = {
@@ -151,6 +152,7 @@ export class Hud {
   private readonly toastEl: HTMLElement;
   private readonly lever: HTMLElement;
   private readonly leverHint: HTMLElement;
+  private book: HTMLElement | null = null;
   private dragging: number | null = null;
   private unlocked = false;
   private timeouts: number[] = [];
@@ -442,6 +444,8 @@ export class Hud {
     guide: string | null;
     compare: StopComparison;
     isLast: boolean;
+    /** Eki stamp earned at this stop (GREAT or better): image URL, first time or not. */
+    stamp: { url: string; isNew: boolean } | null;
   }): void {
     const { score: sc } = a;
     this.clearPayoff();
@@ -451,6 +455,18 @@ export class Hud {
     el('div', 'card-head', card, `STOP ${a.index + 1}/${a.count}  ${a.stop.nameJa} ${a.stop.name}`);
 
     el('div', `stamp tier-bg-${sc.tier.toLowerCase()}`, card, sc.tier);
+    if (a.stamp) {
+      const eki = el('div', 'eki hidden', card);
+      const img = el('img', 'eki-img', eki);
+      img.src = a.stamp.url;
+      img.alt = '';
+      if (a.stamp.isNew) el('div', 'eki-new', eki, 'NEW STAMP');
+      this.later(900, () => {
+        eki.classList.remove('hidden');
+        restart(eki, 'eki-slam');
+        this.h.sfx.stampThud();
+      });
+    }
     const near = nearMissText(sc);
     if (near) el('div', 'near', card, near);
     if (sc.timeCapped) {
@@ -558,16 +574,18 @@ export class Hud {
 
     const totalRow = el('div', 'run-total-row', card);
     const total = el('div', 'run-total', totalRow);
-    const grade = el('div', `grade hidden`, totalRow, a.grade);
+    const grade = el('div', `grade grade-${a.grade.toLowerCase()} hidden`, totalRow, a.grade);
     el('div', 'card-small', card, `PEAK MULTIPLIER ×${a.peakMult}`);
     a.run.perStop.forEach((p, i) => {
       el('div', 'card-small', card, `STOP ${i + 1}  ${p.points} ×${p.mult} = ${p.total}`);
     });
     this.countUp(total, a.run.total, 1200, (v) => String(Math.round(v)));
-    this.later(1300, () => {
+    // The grade stamp lands last, after the squares, the count and the lines.
+    this.later(1700, () => {
       grade.classList.remove('hidden');
-      restart(grade, 'slam-big');
-      this.h.sfx.stampThud();
+      restart(grade, 'grade-land');
+      if (a.grade === 'S') this.h.sfx.gradeS();
+      else this.h.sfx.stampThud();
     });
     if (a.compare?.newBest) {
       const nb = el('div', 'card-best', card);
@@ -578,6 +596,9 @@ export class Hud {
     }
 
     const minor = el('div', 'buttons-minor', card);
+    el('button', 'btn-small', minor, 'STAMP BOOK').addEventListener('click', () =>
+      this.h.onStampBook(),
+    );
     el('button', 'btn-small', minor, 'SHARE').addEventListener('click', () => this.h.onShare());
     el('button', 'btn btn-primary', card, 'PLAY AGAIN').addEventListener('click', () =>
       this.h.onRunAgain(),
@@ -586,12 +607,47 @@ export class Hud {
     r.scrollTop = 0;
   }
 
+  /** Stamp book over the run result: earned stamps in ink, missing ones as faint ghosts. */
+  showStampBook(
+    title: string,
+    entries: { nameJa: string; name: string; url: string; count: number }[],
+  ): void {
+    this.book?.remove();
+    const book = el('div', 'book', this.result);
+    this.book = book;
+    const card = el('div', 'card', book);
+    const got = entries.filter((e) => e.count > 0).length;
+    el('div', 'card-head', card, `STAMP BOOK  ${title}  ${got}/${entries.length}`);
+    const grid = el('div', 'book-grid', card);
+    for (const e of entries) {
+      const cell = el('div', e.count > 0 ? 'book-cell' : 'book-cell book-missing', grid);
+      const img = el('img', 'book-img', cell);
+      img.src = e.url;
+      img.alt = '';
+      el('div', 'book-name', cell, e.nameJa);
+      el('div', 'book-sub', cell, e.count > 0 ? `${e.name} ×${e.count}` : e.name);
+    }
+    el('div', 'card-small', card, 'GREAT OR BETTER AT A STOP EARNS ITS STAMP');
+    const back = el('button', 'btn btn-primary', card, 'BACK');
+    back.addEventListener('click', () => this.closeStampBook());
+  }
+
+  get stampBookOpen(): boolean {
+    return this.book !== null;
+  }
+
+  closeStampBook(): void {
+    this.book?.remove();
+    this.book = null;
+  }
+
   /** The card repeats the tier and cm, so the payoff texts over the scene go. */
   private clearPayoff(): void {
     for (const e of [this.tierEl, this.offset, this.banner, this.call, this.best]) e.classList.add('hidden');
   }
 
   reset(): void {
+    this.closeStampBook();
     for (const t of this.timeouts) window.clearTimeout(t);
     for (const f of this.frames) window.cancelAnimationFrame(f);
     this.timeouts = [];

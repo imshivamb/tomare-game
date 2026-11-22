@@ -326,4 +326,47 @@ export class Sound {
   thud(): void {
     this.tone(this.now(), 'sine', 120, 45, 0.3, 0.6);
   }
+
+  /** Grade S: a double stamp slam and a bright fanfare. */
+  gradeS(): void {
+    const t = this.now();
+    this.tone(t, 'sine', 130, 40, 0.35, 0.9);
+    this.burst(t, 0.16, 'lowpass', 600, 0.8, 1);
+    this.burst(t, 0.06, 'bandpass', 2400, 1, 0.3);
+    const run = [523.3, 659.3, 784, 1046.5, 1318.5];
+    run.forEach((f, i) => this.tone(t + 0.12 + i * 0.06, 'square', f, f, 0.18, 0.08));
+    for (const f of [784, 1046.5, 1318.5, 1568]) this.tone(t + 0.45, 'triangle', f, f, 1.4, 0.14);
+    this.burst(t + 0.45, 0.6, 'highpass', 7000, 0.7, 0.15);
+  }
+
+  /** Platform crowd cheer: a few rising voice-ish buzzes through a vowel formant and some claps. */
+  cheer(): void {
+    const n = this.n;
+    if (!n) return;
+    const t = n.ctx.currentTime + 0.05;
+    for (const [f0, d] of [
+      [220, 0],
+      [262, 0.04],
+      [196, 0.08],
+      [294, 0.03],
+    ] as const) {
+      const o = n.ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0, t + d);
+      o.frequency.exponentialRampToValueAtTime(f0 * 1.5, t + d + 0.25);
+      o.frequency.exponentialRampToValueAtTime(f0 * 1.3, t + d + 0.6);
+      const bp = n.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 900;
+      bp.Q.value = 3;
+      const g = n.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + d);
+      g.gain.exponentialRampToValueAtTime(0.09, t + d + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.7);
+      o.connect(bp).connect(g).connect(n.master);
+      o.start(t + d);
+      o.stop(t + d + 0.75);
+    }
+    for (let i = 0; i < 8; i++) this.burst(t + 0.1 + i * 0.07 + (i % 3) * 0.013, 0.02, 'bandpass', 1500, 1.2, 0.3);
+  }
 }

@@ -2,11 +2,12 @@ import * as Phaser from 'phaser';
 import { AUTO, Game } from 'phaser';
 import { scorecard } from '../shared/progress';
 import { applyCssTokens } from '../shared/theme';
+import { STAMPS, assetUrl } from './art';
 import { Sound } from './audio';
 import { RunState } from './run';
 import { Boot } from './scenes/Boot';
 import { Drive } from './scenes/Drive';
-import { loadProgress, saveProgress } from './storage';
+import { loadProgress, loadStamps, saveProgress, saveStamps } from './storage';
 import { Hud } from './ui';
 
 /**
@@ -43,7 +44,7 @@ async function start(): Promise<void> {
   applyCssTokens(document.documentElement);
 
   const sound = new Sound();
-  const run = new RunState(loadProgress(), saveProgress);
+  const run = new RunState(loadProgress(), saveProgress, loadStamps(), saveStamps);
   const drive = new Drive(sound, run);
   const hud = new Hud(app, {
     onNotch: (n) => drive.setLever(n),
@@ -55,12 +56,26 @@ async function start(): Promise<void> {
       const text = scorecard('Yamanote', run.results, run.total().total);
       void copy(text).then((ok) => hud.toast(ok ? 'SCORECARD COPIED' : 'COPY FAILED'));
     },
+    onStampBook: () =>
+      hud.showStampBook(
+        'YAMANOTE',
+        run.route.map((d) => ({
+          nameJa: d.nameJa,
+          name: d.name,
+          url: assetUrl(STAMPS[d.id] ?? ''),
+          count: run.stamps.stamps[d.id]?.count ?? 0,
+        })),
+      ),
     onMuteToggle: () => {
       sound.setMuted(!sound.isMuted);
       return sound.isMuted;
     },
     onFirstInput: () => sound.unlock(),
-    sfx: { countTick: () => sound.countTick(), stampThud: () => sound.stampThud() },
+    sfx: {
+      countTick: () => sound.countTick(),
+      stampThud: () => sound.stampThud(),
+      gradeS: () => sound.gradeS(),
+    },
   });
   drive.attachHud(hud);
 
@@ -106,10 +121,15 @@ async function start(): Promise<void> {
         drive.nudgeLever(1);
         break;
       case 'Space':
-        drive.emergency();
+        if (hud.stampBookOpen) hud.closeStampBook();
+        else drive.emergency();
         break;
       case 'Enter':
-        drive.advance();
+        if (hud.stampBookOpen) hud.closeStampBook();
+        else drive.advance();
+        break;
+      case 'Escape':
+        hud.closeStampBook();
         break;
       case 'KeyR':
         drive.retryStop();

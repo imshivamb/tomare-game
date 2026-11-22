@@ -663,6 +663,9 @@ button {
 }
 .banner {
   top: 64%;
+  /* Clear of the lever column on the right. */
+  right: 104px;
+  left: var(--space-2);
   background: var(--paper-100);
   color: var(--ink-900);
   padding: var(--space-2);
@@ -913,16 +916,127 @@ button {
   line-height: 64px;
   font-variant-numeric: tabular-nums;
 }
+/* Run grade: an ink stamp (double ring), the last thing to land. */
 .grade {
-  width: 64px;
-  height: 64px;
+  flex-shrink: 0;
+  width: 80px;
+  height: 80px;
+  box-sizing: border-box;
+  border-radius: var(--radius-full);
+  border: 6px double var(--stamp-red);
   font-size: var(--fs-64);
-  line-height: 64px;
+  line-height: 68px;
   text-align: center;
+  color: var(--stamp-red);
+  transform: rotate(-8deg);
+}
+.grade-s {
+  border-color: var(--result-gold);
+  color: var(--paper-100);
+  background: var(--stamp-red);
+}
+.grade-land {
+  animation: gradeland 0.5s ease-out;
+}
+.grade-s.grade-land {
+  animation: gradeland 0.7s ease-out;
+}
+@keyframes gradeland {
+  0% {
+    transform: rotate(-8deg) scale(3.2);
+    opacity: 0;
+  }
+  55% {
+    transform: rotate(-8deg) scale(1.2, 0.75);
+    opacity: 1;
+  }
+  75% {
+    transform: rotate(-8deg) scale(0.92, 1.1);
+  }
+  100% {
+    transform: rotate(-8deg) scale(1);
+  }
+}
+
+/* Eki stamp slammed onto the stop card (48 px art at 2x, nearest-neighbour). */
+.eki {
+  position: absolute;
+  top: 48px;
+  right: var(--space-4);
+  text-align: center;
+  transform: rotate(6deg);
+  pointer-events: none;
+}
+.eki-img {
+  display: block;
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+}
+.eki-new {
+  margin-top: -4px;
+  padding: 0 var(--space-1);
   background: var(--stamp-red);
   color: var(--paper-100);
-  box-shadow: var(--shadow-hard);
-  transform: rotate(-4deg);
+  box-shadow: var(--shadow-hard-sm);
+}
+.eki-slam {
+  animation: ekislam 0.4s ease-out;
+}
+@keyframes ekislam {
+  0% {
+    transform: rotate(6deg) scale(2.6);
+    opacity: 0;
+  }
+  55% {
+    transform: rotate(6deg) scale(1.2, 0.8);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(6deg) scale(1);
+  }
+}
+
+/* Stamp book: a card over the run result. */
+.book {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: var(--space-4) var(--space-2) var(--space-6);
+  box-sizing: border-box;
+  background: var(--ink-900);
+  z-index: 2;
+}
+.book-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-4);
+  margin: var(--space-4) 0;
+  text-align: center;
+}
+.book-img {
+  display: block;
+  width: 96px;
+  height: 96px;
+  margin: 0 auto var(--space-1);
+  image-rendering: pixelated;
+}
+.book-missing .book-img {
+  opacity: 0.15;
+}
+.book-missing .book-name,
+.book-sub {
+  color: var(--ink-500);
+}
+.book-name {
+  font-size: var(--fs-32);
+  line-height: 36px;
+}
+.book-sub {
+  white-space: nowrap;
 }
 
 .toast {
