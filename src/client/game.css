@@ -587,8 +587,23 @@ button {
   text-shadow: var(--shadow-hard);
   font-variant-numeric: tabular-nums;
 }
+.offset.long {
+  font-size: var(--fs-32);
+}
 .tier {
   top: 26%;
+}
+/* Phones: the payoff texts start below the dial and the LED board, never beside them. */
+@media (max-width: 600px) {
+  .offset {
+    top: 184px;
+  }
+  .tier {
+    top: 236px;
+  }
+  .newbest {
+    top: 316px;
+  }
 }
 .tier-word {
   font-size: var(--fs-64);
@@ -794,6 +809,15 @@ button {
 .stat-big {
   font-size: var(--fs-48);
 }
+.stat-big.long {
+  font-size: var(--fs-32);
+}
+.stat-value {
+  white-space: nowrap;
+}
+.stat-label {
+  flex-shrink: 0;
+}
 .stat-value.bad-text {
   font-size: var(--fs-16);
   color: var(--result-fail);
@@ -961,7 +985,7 @@ button {
 /* Eki stamp slammed onto the stop card (48 px art at 2x, nearest-neighbour). */
 .eki {
   position: absolute;
-  top: 48px;
+  top: 36px;
   right: var(--space-4);
   text-align: center;
   transform: rotate(6deg);
@@ -969,8 +993,8 @@ button {
 }
 .eki-img {
   display: block;
-  width: 96px;
-  height: 96px;
+  width: 80px;
+  height: 80px;
   image-rendering: pixelated;
 }
 .eki-new {

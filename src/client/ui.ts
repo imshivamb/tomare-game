@@ -393,6 +393,8 @@ export class Hud {
   /** The cm offset ticking up in the scene. */
   showOffset(text: string): void {
     this.offset.textContent = text;
+    // Metre values ("−6.34 m") are wider: one size down so they never reach the corner widgets.
+    this.offset.classList.toggle('long', text.endsWith(' m'));
     this.offset.classList.remove('hidden');
   }
 
@@ -493,7 +495,7 @@ export class Hud {
       el('div', 'stat-label', s, label);
       return el('div', `stat-value ${cls}`, s);
     };
-    const dist = stat('STOP', 'stat-big');
+    const dist = stat('STOP', Math.abs(sc.offsetCm) >= 100 ? 'stat-big long' : 'stat-big');
     const time = stat('ARRIVAL');
     const comfortBox = stat('COMFORT');
 

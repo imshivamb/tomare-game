@@ -63,6 +63,7 @@ const BOARD_MS = 1000;
 /** Test hook: `?autopilot` drives the ideal log through the normal lever path. */
 const PARAMS = new URLSearchParams(window.location.search);
 const AUTOPILOT = PARAMS.has('autopilot');
+const TEST_HOOKS = AUTOPILOT || PARAMS.has('test');
 /** Preview hook: `?theme=night` (or day/rain) forces the look of every stop. */
 const THEME_OVERRIDE: Theme | null = ((v) => (v === 'day' || v === 'rain' || v === 'night' ? v : null))(
   PARAMS.get('theme'),
@@ -536,10 +537,11 @@ export class Drive extends Scene {
     this.rain?.update(dtS, this.cameras.main.worldView, kmh, this.layout.artW, this.layout.artH);
 
     const live = this.phase === 'drive';
-    if (AUTOPILOT) {
+    if (TEST_HOOKS) {
       // Test hook for the headless checks.
       document.body.dataset.phase = this.phase;
       document.body.dataset.kmh = kmh.toFixed(1);
+      document.body.dataset.tomark = (this.stop.markM - this.s.posM).toFixed(1);
     }
     this.sfx.update({
       speedKmh: kmh,
