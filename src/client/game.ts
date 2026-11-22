@@ -76,7 +76,7 @@ async function start(): Promise<void> {
           nameJa: d.kanji,
           name: d.name,
           url: stampUrl(d.id) ?? '',
-          count: run.stamps.stamps[d.id]?.count ?? 0,
+          stamp: run.stamps.stamps[d.id],
         })),
       ),
     onHelp: () => drive.openHelp(),

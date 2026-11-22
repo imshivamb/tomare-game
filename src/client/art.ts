@@ -21,7 +21,6 @@ export const SPRITES = {
   strap: { key: 'strap', file: 'strap.png' },
   attendantStand: { key: 'attendant-stand', file: 'attendant-stand.png' },
   attendantPoint: { key: 'attendant-point', file: 'attendant-pointing.png' },
-  board: { key: 'station-board', file: 'station-board.png' },
 } as const;
 
 /** Landmarks are drawn so that this x of their 480 px image sits over the stop mark. */
@@ -133,12 +132,10 @@ export const LAYOUT = {
   farH: 118,
   midY: 96,
   midH: 82,
-  /** Canopy (roof + lamp) y 111..125 over the platform; pillars 125..196; the board hangs at 125. */
+  /** Canopy (roof + lamp) y 111..125 over the platform; pillars 125..196; the name board hangs below (src/client/station-board.ts). */
   canopyY: 111,
   canopyH: 15,
   pillarY: 125,
-  boardY: 125,
-  boardW: 84,
   /** Platform top + face are 45 px (to y 241); the foreground (near rails, 2nd track, wall) below. */
   faceH: 45,
   fgY: 241,

@@ -4,6 +4,9 @@ import type { Grade, RunComparison, StopComparison } from '../shared/progress';
 import { EXPRESS_KMH } from '../shared/route-gen';
 import type { RunTotal, StopScore, Tier } from '../shared/sim/score';
 import type { Modifier, Stop } from '../shared/sim/stop';
+import { LEVEL_NAME, RULES, type Level } from '../shared/rules';
+import { stampDetail, stampHeadline, type StampEntry } from '../shared/stamps';
+import { PALETTE } from '../shared/theme';
 import { assetUrl, themedKey } from './art';
 
 /** Whether a stop counts: the daily run (scored), practice, offline, or logged out. */
@@ -111,6 +114,40 @@ export function nearMissText(sc: StopScore): string | null {
   const nm = sc.nearMiss;
   if (!nm) return null;
   return nm.unit === 'cm' ? `${nm.by} cm off ${nm.tier}` : `${nm.by.toFixed(1)} s off ${nm.tier}`;
+}
+
+/** Silver and gold stamps: the station's stamp art re-inked in the level's colour. */
+const LEVEL_INK: Record<'silver' | 'gold', string> = { silver: PALETTE['steel-500'], gold: PALETTE['result-gold'] };
+const reinked = new Map<string, string>();
+
+/** Show a station's stamp at a level: ink is the art as drawn (the station's red or indigo). */
+export function setStampImage(img: HTMLImageElement, url: string, level: Level | null): void {
+  img.src = url;
+  img.alt = '';
+  if (level !== 'silver' && level !== 'gold') return;
+  const key = `${level}|${url}`;
+  img.dataset.stampKey = key;
+  const done = reinked.get(key);
+  if (done) {
+    img.src = done;
+    return;
+  }
+  const src = new Image();
+  src.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = src.naturalWidth;
+    c.height = src.naturalHeight;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(src, 0, 0);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = LEVEL_INK[level];
+    ctx.fillRect(0, 0, c.width, c.height);
+    const data = c.toDataURL();
+    reinked.set(key, data);
+    if (img.dataset.stampKey === key) img.src = data;
+  };
+  src.src = url;
 }
 
 /** Speed dial: 0..60 km/h over a 240° sweep (−120° … +120°, 0° = up). */
@@ -497,16 +534,16 @@ export class Hud {
     guide: string | null;
     compare: StopComparison;
     isLast: boolean;
-    /** What the next tier needed and how you did. */
-    tierHint: string;
+    /** The level earned and what the next one needed (src/shared/stamps.ts levelLines). */
+    tierHint: string[];
     daily: {
       mode: Mode;
       /** true = saved to the daily run; false = practice; null = daily but the server didn't answer. */
       counted: boolean | null;
-      /** Stamp the server saved (GREAT or better on the daily run). */
-      stamp: { url: string; isNew: boolean; name: string } | null;
-      /** Practice only: the stamp this stop would have earned on the daily run. */
-      wouldStamp: { url: string; name: string } | null;
+      /** Stamp the server saved (a level on the daily run): new, upgraded or repeated. */
+      stamp: { url: string; level: Level; isNew: boolean; upgraded: boolean; name: string } | null;
+      /** Practice only: the stamp level this stop would have earned on the daily run. */
+      wouldStamp: { url: string; level: Level; name: string } | null;
     };
   }): void {
     const { score: sc } = a;
@@ -528,37 +565,28 @@ export class Hud {
           : MODE_BADGE[d.mode === 'daily' ? 'practice' : d.mode],
     );
     el('div', `stamp tier-bg-${sc.tier.toLowerCase()}`, card, sc.tier);
-    el('div', 'tier-hint', card, a.tierHint);
+    const hint = el('div', 'tier-hint', card);
+    a.tierHint.forEach((line, i) => el('div', i === 0 ? 'tier-earned' : 'tier-next', hint, line));
     if (d.counted !== true) el('div', 'card-small', card, ONLY_DAILY);
     if (d.wouldStamp) {
       const w = el('div', 'would-stamp', card);
-      const img = el('img', 'would-img', w);
-      img.src = d.wouldStamp.url;
-      img.alt = '';
-      el('span', '', w, `Would have earned the ${d.wouldStamp.name} stamp`);
+      setStampImage(el('img', 'would-img', w), d.wouldStamp.url, d.wouldStamp.level);
+      el('span', '', w, `Would have earned a ${LEVEL_NAME[d.wouldStamp.level]} ${d.wouldStamp.name} stamp`);
     }
     if (d.stamp) {
-      const eki = el('div', 'eki hidden', card);
-      const img = el('img', 'eki-img', eki);
-      img.src = d.stamp.url;
-      img.alt = '';
-      el('div', 'eki-new', eki, d.stamp.isNew ? 'NEW STAMP' : 'STAMPED');
+      const st = d.stamp;
+      const eki = el('div', `eki eki-${st.level} hidden`, card);
+      setStampImage(el('img', 'eki-img', eki), st.url, st.level);
+      el('div', 'eki-new', eki, stampHeadline(st));
       this.later(900, () => {
         eki.classList.remove('hidden');
-        restart(eki, 'eki-slam');
+        restart(eki, st.upgraded ? 'eki-up' : 'eki-slam');
         this.h.sfx.stampThud();
+        if (st.upgraded) this.later(380, () => (st.level === 'gold' ? this.h.sfx.gradeS() : this.h.sfx.stampThud()));
       });
     }
     const near = nearMissText(sc);
     if (near) el('div', 'near', card, near);
-    if (sc.timeCapped) {
-      el(
-        'div',
-        'card-note',
-        card,
-        sc.lateS > 5 ? 'MORE THAN 5 s LATE: CAPPED AT OK' : 'OUTSIDE ±1 s: CAPPED AT GOOD',
-      );
-    }
     if (a.compare.newBest) {
       const nb = el('div', 'card-best', card);
       el('div', 'card-best-word', nb, 'NEW BEST!');
@@ -712,27 +740,43 @@ export class Hud {
     r.scrollTop = 0;
   }
 
-  /** Stamp book over the run result: earned stamps in ink, missing ones as faint ghosts. */
+  /** Stamp book over the run result: each station's level (ghost, ink, silver, gold); tap one for
+   * what its next level needs. */
   showStampBook(
     title: string,
-    entries: { nameJa: string; name: string; url: string; count: number }[],
+    entries: { nameJa: string; name: string; url: string; stamp: StampEntry | undefined }[],
   ): void {
     this.book?.remove();
     const book = el('div', 'book', this.result);
     this.book = book;
     const card = el('div', 'card', book);
-    const got = entries.filter((e) => e.count > 0).length;
-    el('div', 'card-head', card, `STAMP BOOK  ${title}  ${got}/${entries.length}`);
+    const got = entries.filter((e) => e.stamp).length;
+    const gold = entries.filter((e) => e.stamp?.level === 'gold').length;
+    el('div', 'card-head', card, `STAMP BOOK  ${title}  ${got}/${entries.length}  GOLD ${gold}`);
+    const detail = el('div', 'book-detail', card, 'Tap a stamp to see what its next level needs.');
     const grid = el('div', 'book-grid', card);
+    let picked: HTMLElement | null = null;
     for (const e of entries) {
-      const cell = el('div', e.count > 0 ? 'book-cell' : 'book-cell book-missing', grid);
-      const img = el('img', 'book-img', cell);
-      img.src = e.url;
-      img.alt = '';
+      const lvl = e.stamp?.level ?? 'ghost';
+      const cell = el('button', `book-cell book-${lvl}`, grid);
+      setStampImage(el('img', 'book-img', cell), e.url, e.stamp?.level ?? null);
       el('div', 'book-name', cell, e.nameJa);
-      el('div', 'book-sub', cell, e.count > 0 ? `${e.name} ×${e.count}` : e.name);
+      el('div', 'book-sub', cell, e.name);
+      el('div', 'book-level', cell, e.stamp ? LEVEL_NAME[e.stamp.level] : '');
+      cell.addEventListener('click', () => {
+        picked?.classList.remove('book-picked');
+        cell.classList.add('book-picked');
+        picked = cell;
+        detail.textContent = `${e.nameJa} ${e.name}: ${stampDetail(e.stamp)}`;
+      });
     }
-    el('div', 'card-small', card, 'GREAT OR BETTER AT A STOP EARNS ITS STAMP');
+    const L = RULES.levels;
+    el(
+      'div',
+      'card-small',
+      card,
+      `DAILY RUN ONLY · INK ${L.ink.cm} cm, ≤ +${L.ink.lateS} s · SILVER ${L.silver.cm} cm, ±${L.silver.lateS} s · GOLD ${L.gold.cm} cm, ±${L.gold.lateS} s`,
+    );
     const back = el('button', 'btn btn-primary', card, 'BACK');
     back.addEventListener('click', () => this.closeStampBook());
   }

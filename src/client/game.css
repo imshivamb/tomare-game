@@ -1007,8 +1007,35 @@ button {
   color: var(--paper-100);
   box-shadow: var(--shadow-hard-sm);
 }
+.eki-silver .eki-new {
+  background: var(--steel-500);
+}
+.eki-gold .eki-new {
+  background: var(--result-gold);
+  color: var(--ink-900);
+}
 .eki-slam {
   animation: ekislam 0.4s ease-out;
+}
+/* An upgrade gets a bigger moment: a double slam with a hard glint. */
+.eki-up {
+  animation:
+    ekislam 0.4s ease-out,
+    ekiup 0.5s 0.38s ease-out;
+}
+@keyframes ekiup {
+  0% {
+    transform: rotate(6deg) scale(1);
+    filter: brightness(1);
+  }
+  35% {
+    transform: rotate(-4deg) scale(1.35);
+    filter: brightness(1.6);
+  }
+  100% {
+    transform: rotate(6deg) scale(1);
+    filter: brightness(1);
+  }
 }
 @keyframes ekislam {
   0% {
@@ -1044,6 +1071,19 @@ button {
   margin: var(--space-4) 0;
   text-align: center;
 }
+.book-cell {
+  min-width: 0;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.book-picked {
+  outline: 2px solid var(--ink-700);
+  outline-offset: -2px;
+}
 .book-img {
   display: block;
   width: 64px;
@@ -1051,12 +1091,32 @@ button {
   margin: 0 auto var(--space-1);
   image-rendering: pixelated;
 }
-.book-missing .book-img {
+.book-ghost .book-img {
   opacity: 0.15;
 }
-.book-missing .book-name,
+.book-ghost .book-name,
 .book-sub {
   color: var(--ink-500);
+}
+.book-level {
+  min-height: 16px;
+  line-height: 16px;
+}
+.book-ink .book-level {
+  color: var(--stamp-red);
+}
+.book-silver .book-level {
+  color: var(--steel-500);
+}
+.book-gold .book-level {
+  color: var(--ink-900);
+  background: var(--result-gold);
+}
+.book-detail {
+  min-height: 40px;
+  margin-top: var(--space-2);
+  line-height: 20px;
+  color: var(--stamp-indigo);
 }
 .book-name {
   line-height: 20px;
@@ -1103,6 +1163,13 @@ button {
   color: var(--paper-100);
   box-shadow: var(--shadow-hard-sm);
 }
+/* On narrow phones the board's side padding shrinks so "DAILY RUN: counts!" (32 px) fits inside it. */
+@media (max-width: 400px) {
+  .board {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
+}
 .mode-badge.mode-daily {
   background: var(--stamp-red);
   animation: pulse 0.6s steps(2) infinite;
@@ -1122,6 +1189,9 @@ button {
 .tier-hint {
   margin-bottom: var(--space-1);
   color: var(--ink-900);
+}
+.tier-next {
+  color: var(--stamp-indigo);
 }
 .would-stamp {
   display: flex;

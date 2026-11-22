@@ -24,8 +24,9 @@ import {
 import type { Sound } from '../audio';
 import type { Layout } from '../game';
 import { isNightHour, type SubmitResponse } from '../../shared/daily';
-import { earnsStamp } from '../../shared/stamps';
-import { nextTierHint } from '../../shared/sim/score';
+import { levelLines } from '../../shared/stamps';
+import { PALETTE } from '../../shared/theme';
+import { BOARD, layoutBoard } from '../station-board';
 import { markIntroSeenOnServer, submitStop } from '../daily';
 import { hintSeen, lightOverride, markHintSeen } from '../hints';
 import type { RunState } from '../run';
@@ -400,17 +401,14 @@ export class Drive extends Scene {
       if (Math.abs(x + 2 - markX) < 16) continue;
       this.add.image(x, L.pillarY, themedKey(THEMED.pillar, t)).setOrigin(0, 0).setDepth(2.6);
     }
-    // The name board hangs between two pillars, about 100 px behind the mark.
+    // The name board hangs from the canopy about 100 px behind the mark, centred between two pillars
+    // and in front of them (long names make it wider than the gap).
     const boardMid = pStart + 96 + 96 * Math.round((markX - 100 - pStart - 96) / 96) + 2;
-    const boardX = boardMid - L.boardW / 2;
-    this.add.image(boardX, L.boardY, SPRITES.board.key).setOrigin(0, 0).setDepth(1.65);
-    const text = (y: number, s: string) =>
-      this.add
-        .image(boardX + L.boardW / 2, y, this.pixelText(s, TEXT.board))
-        .setOrigin(0.5, 0)
-        .setDepth(1.66);
-    text(L.boardY + 5, st.nameJa);
-    text(L.boardY + 20, st.name);
+    const board = this.stationBoard(st.nameJa, st.name);
+    this.add
+      .image(boardMid - board.w / 2, BOARD.bottomY - board.h, board.key)
+      .setOrigin(0, 0)
+      .setDepth(2.65);
 
     this.add
       .image(markX - L.stopMarkFootX, L.stopMarkY, SPRITES.stopMark.key)
@@ -461,28 +459,46 @@ export class Drive extends Scene {
     this.train.add(this.add.image(0, -1, SPRITES.doorMarker.key).setOrigin(0.5, 1));
   }
 
-  /** DotGothic16 at 16 px drawn to a canvas texture with hard alpha (no anti-aliased edges). */
-  private pixelText(s: string, fill: string): string {
-    const key = `text-${fill}-${s}`;
-    if (this.textures.exists(key)) return key;
-    const font = '16px "DotGothic16"';
+  /** The station's name board as one canvas texture: frame, paper and band in palette colours, and
+   * the name in DotGothic16 at 16 px with hard alpha (no anti-aliased edges). Layout: station-board.ts. */
+  private stationBoard(nameJa: string, name: string): { key: string; w: number; h: number } {
+    const font = `${BOARD.fontPx}px "DotGothic16"`;
     const probe = document.createElement('canvas').getContext('2d');
-    if (!probe) return '__MISSING';
-    probe.font = font;
-    const w = Math.max(1, Math.ceil(probe.measureText(s).width));
-    const tex = this.textures.createCanvas(key, w, 16);
-    if (!tex) return '__MISSING';
+    if (probe) probe.font = font;
+    const b = layoutBoard(nameJa, name, (s) => (probe ? probe.measureText(s).width : s.length * 8));
+    const key = `board-${nameJa}-${name}-${b.w}x${b.h}`;
+    if (this.textures.exists(key)) return { key, w: b.w, h: b.h };
+    const tex = this.textures.createCanvas(key, b.w, b.h);
+    if (!tex) return { key: '__MISSING', w: b.w, h: b.h };
     const ctx = tex.getContext();
-    ctx.font = font;
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = fill;
-    ctx.fillText(s, 0, 0);
-    const img = ctx.getImageData(0, 0, w, 16);
-    const a = img.data;
-    for (let i = 3; i < a.length; i += 4) a[i] = (a[i] ?? 0) >= 110 ? 255 : 0;
-    ctx.putImageData(img, 0, 0);
+    const fill = (c: string, x: number, y: number, w: number, h: number) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(x, y, w, h);
+    };
+    const B = BOARD;
+    fill(PALETTE['ink-700'], 8, 0, 1, B.hooks);
+    fill(PALETTE['ink-700'], b.w - 9, 0, 1, B.hooks);
+    fill(PALETTE['ink-700'], 0, B.hooks, b.w, b.h - B.hooks);
+    fill(PALETTE['paper-100'], b.paper.x, b.paper.y, b.paper.w, b.paper.h);
+    fill(PALETTE['yamanote-500'], b.paper.x, b.stripeY, b.paper.w, B.stripe);
+    // Text on its own transparent canvas first, so the alpha threshold leaves only whole pixels.
+    const tc = document.createElement('canvas');
+    tc.width = b.w;
+    tc.height = b.h;
+    const t = tc.getContext('2d');
+    if (t) {
+      t.font = font;
+      t.textBaseline = 'alphabetic';
+      t.fillStyle = TEXT.board;
+      for (const l of b.lines) t.fillText(l.text, l.x, l.y + B.baseline);
+      const img = t.getImageData(0, 0, b.w, b.h);
+      const a = img.data;
+      for (let i = 3; i < a.length; i += 4) a[i] = (a[i] ?? 0) >= 110 ? 255 : 0;
+      t.putImageData(img, 0, 0);
+      ctx.drawImage(tc, 0, 0);
+    }
     tex.refresh();
-    return key;
+    return { key, w: b.w, h: b.h };
   }
 
   /** Parallax: a layer with factor f is offset by (camera − mark)·(1 − f), so at the stop every
@@ -882,12 +898,12 @@ export class Drive extends Scene {
         guide: this.guideText(),
         compare,
         isLast: this.run.isLast,
-        tierHint: nextTierHint(sc),
+        tierHint: levelLines(sc),
         daily: {
           mode: this.mode,
           counted,
-          stamp: resp?.stamp && url ? { url, isNew: resp.stamp.isNew, name } : null,
-          wouldStamp: counted !== true && earnsStamp(sc.tier) && url ? { url, name } : null,
+          stamp: resp?.stamp && url ? { ...resp.stamp, url, name } : null,
+          wouldStamp: counted !== true && sc.level && url ? { url, level: sc.level, name } : null,
         },
       });
     };

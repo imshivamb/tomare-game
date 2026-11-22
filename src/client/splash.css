@@ -78,6 +78,11 @@ body {
   text-overflow: ellipsis;
 }
 
+/* Five station names can be longer than a narrow phone: wrap at the separators, never cut. */
+#stations {
+  white-space: normal;
+}
+
 .led-split {
   display: flex;
   justify-content: space-between;

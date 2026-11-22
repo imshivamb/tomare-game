@@ -335,20 +335,6 @@ def pillar(theme):
     return im
 
 
-BOARD_W, BOARD_H = 84, 38
-
-
-def station_board():
-    """Hanging station name board, blank: the name is drawn in DotGothic16 at runtime.
-    84 x 42: two hangers (4 px) then the panel with a line-colour band along the bottom."""
-    im = Image.new('RGBA', (BOARD_W, BOARD_H + 4)); d = ImageDraw.Draw(im)
-    d.line([8, 0, 8, 3], fill=C['ink-700']); d.line([BOARD_W - 9, 0, BOARD_W - 9, 3], fill=C['ink-700'])
-    d.rectangle([0, 4, BOARD_W - 1, BOARD_H + 3], fill=C['ink-700'])
-    d.rectangle([1, 5, BOARD_W - 2, BOARD_H + 2], fill=C['paper-100'])
-    d.rectangle([1, BOARD_H - 1, BOARD_W - 2, BOARD_H + 1], fill=C['yamanote-500'])
-    return im
-
-
 def foreground(theme):
     """Layer 5 (scroll 1.6): near rails, a second track, the retaining wall with a fence, ground.
     48 px repeat, canvas y 241..469."""
@@ -420,7 +406,6 @@ if __name__ == '__main__':
         if st in HAND_STAMPS:
             continue
         gen.stamp(st, 'stamp-red' if i % 2 == 0 else 'stamp-indigo', seed=40 + i).save(f'{OUT}/stamp-{st}.png')
-    station_board().save(f'{OUT}/station-board.png')
     for name in gen.PEOPLE:
         cheer(name).save(f'{OUT}/passenger-{name}-cheer.png')
     gen.MOTIFS.update(EXTRA_MOTIFS)
