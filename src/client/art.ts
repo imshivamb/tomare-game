@@ -5,6 +5,7 @@
  * Colours come only from src/shared/theme.ts.
  */
 
+import { station, type CastId } from '../shared/stations';
 import { color, PALETTE, themed, type ThemeId } from '../shared/theme';
 
 export type Theme = ThemeId;
@@ -20,52 +21,42 @@ export const SPRITES = {
   strap: { key: 'strap', file: 'strap.png' },
   attendantStand: { key: 'attendant-stand', file: 'attendant-stand.png' },
   attendantPoint: { key: 'attendant-point', file: 'attendant-pointing.png' },
-  salaryman: { key: 'p-salaryman', file: 'passenger-salaryman.png' },
-  salarymanLean: { key: 'p-salaryman-lean', file: 'passenger-salaryman-lean.png' },
-  student: { key: 'p-student', file: 'passenger-student.png' },
-  studentLean: { key: 'p-student-lean', file: 'passenger-student-lean.png' },
-  grandma: { key: 'p-grandma', file: 'passenger-grandma.png' },
-  grandmaLean: { key: 'p-grandma-lean', file: 'passenger-grandma-lean.png' },
-  tourist: { key: 'p-tourist', file: 'passenger-tourist.png' },
-  touristLean: { key: 'p-tourist-lean', file: 'passenger-tourist-lean.png' },
-  salarymanCheer: { key: 'p-salaryman-cheer', file: 'passenger-salaryman-cheer.png' },
-  studentCheer: { key: 'p-student-cheer', file: 'passenger-student-cheer.png' },
-  grandmaCheer: { key: 'p-grandma-cheer', file: 'passenger-grandma-cheer.png' },
-  touristCheer: { key: 'p-tourist-cheer', file: 'passenger-tourist-cheer.png' },
   board: { key: 'station-board', file: 'station-board.png' },
 } as const;
 
-/** Eki stamp per station id (48 x 48 PNGs from tools/art). */
-export const STAMPS: Record<string, string> = {
-  harajuku: 'stamp-harajuku-torii.png',
-  yoyogi: 'stamp-yoyogi-ginkgo.png',
-  shinjuku: 'stamp-shinjuku-towers.png',
-};
+/** Landmarks are drawn so that this x of their 480 px image sits over the stop mark. */
+export const LANDMARK_FOCUS_X = 240;
 
-/**
- * Station landmarks in the mid layer: one 480 x 190 image per theme (`landmark-${id}-${theme}`),
- * `focusX` is the x in the image that should sit over the stop mark when the train has stopped.
- * Stations without an entry show only the generic city.
- */
-export const LANDMARKS: Record<string, { focusX: number }> = {
-  harajuku: { focusX: 360 },
-  shinjuku: { focusX: 300 },
-};
-
-export function landmarkKey(id: string, theme: Theme): string {
-  return `landmark-${id}-${theme}`;
+export function landmarkKey(art: string, theme: Theme): string {
+  return `landmark-${art}-${theme}`;
 }
 
-/** Waiting passengers behind the yellow line: stand + lean frame, x offset from the mark (px), sway. */
-export const PLATFORM_CREW = [
-  { stand: SPRITES.grandma.key, lean: SPRITES.grandmaLean.key, cheer: SPRITES.grandmaCheer.key, dx: -236, wobble: 1.5 },
-  { stand: SPRITES.tourist.key, lean: SPRITES.touristLean.key, cheer: SPRITES.touristCheer.key, dx: -196, wobble: 1.1 },
-  { stand: SPRITES.student.key, lean: SPRITES.studentLean.key, cheer: SPRITES.studentCheer.key, dx: -150, wobble: 0.9 },
-  { stand: SPRITES.salaryman.key, lean: SPRITES.salarymanLean.key, cheer: SPRITES.salarymanCheer.key, dx: -112, wobble: 1 },
-  { stand: SPRITES.grandma.key, lean: SPRITES.grandmaLean.key, cheer: SPRITES.grandmaCheer.key, dx: -66, wobble: 1.6 },
-  { stand: SPRITES.tourist.key, lean: SPRITES.touristLean.key, cheer: SPRITES.touristCheer.key, dx: -30, wobble: 1.2 },
-  { stand: SPRITES.salaryman.key, lean: SPRITES.salarymanLean.key, cheer: SPRITES.salarymanCheer.key, dx: 64, wobble: 1 },
-] as const;
+/** Eki stamp image for a station id (from src/shared/stations.ts). */
+export function stampUrl(stationId: string): string | null {
+  const st = station(stationId);
+  return st ? assetUrl(`stamp-${st.stamp}.png`) : null;
+}
+
+/** The cast: stand, lean (hard braking) and cheer frames per passenger type, and how much they wobble. */
+export const CAST_IDS: readonly CastId[] = ['salaryman', 'student', 'grandma', 'tourist', 'fashion', 'kimono', 'gamer'];
+const WOBBLE: Record<CastId, number> = {
+  salaryman: 1, student: 0.9, grandma: 1.6, tourist: 1.2, fashion: 1.1, kimono: 1.3, gamer: 1,
+};
+
+export function castSprite(id: CastId): { stand: string; lean: string; cheer: string; wobble: number } {
+  return { stand: `p-${id}`, lean: `p-${id}-lean`, cheer: `p-${id}-cheer`, wobble: WOBBLE[id] };
+}
+
+export function castFiles(id: CastId): { key: string; file: string }[] {
+  return [
+    { key: `p-${id}`, file: `passenger-${id}.png` },
+    { key: `p-${id}-lean`, file: `passenger-${id}-lean.png` },
+    { key: `p-${id}-cheer`, file: `passenger-${id}-cheer.png` },
+  ];
+}
+
+/** Where the 7 waiting passengers stand, x offset from the mark (px); the station's crowd fills them. */
+export const CROWD_DX = [-236, -196, -150, -112, -66, -30, 64] as const;
 
 /** Strap pivots in car-local px (top of the window band), skipping windows hidden by doors. */
 export const STRAP_X = [10, 31, 50, 71, 90, 111, 130] as const;

@@ -2,7 +2,8 @@ import * as Phaser from 'phaser';
 import { AUTO, Game } from 'phaser';
 import { scorecard } from '../shared/progress';
 import { applyCssTokens } from '../shared/theme';
-import { STAMPS, assetUrl } from './art';
+import { YAMANOTE } from '../shared/stations';
+import { stampUrl } from './art';
 import { Sound } from './audio';
 import { RunState } from './run';
 import { Boot } from './scenes/Boot';
@@ -59,10 +60,10 @@ async function start(): Promise<void> {
     onStampBook: () =>
       hud.showStampBook(
         'YAMANOTE',
-        run.route.map((d) => ({
-          nameJa: d.nameJa,
+        YAMANOTE.map((d) => ({
+          nameJa: d.kanji,
           name: d.name,
-          url: assetUrl(STAMPS[d.id] ?? ''),
+          url: stampUrl(d.id) ?? '',
           count: run.stamps.stamps[d.id]?.count ?? 0,
         })),
       ),

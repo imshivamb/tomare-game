@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
-import { FX, LAYOUT, PLATFORM_CREW, SPRITES, STRAP_X, STRAP_Y } from '../art';
+import type { CastId } from '../../shared/stations';
+import { CROWD_DX, FX, LAYOUT, SPRITES, STRAP_X, STRAP_Y, castSprite } from '../art';
 
 /**
  * Presentation-only effects. They read the sim but never feed back into it, so they can use
@@ -66,8 +67,10 @@ export class Crew {
   constructor(
     private readonly scene: Phaser.Scene,
     markX: number,
+    crowd: readonly CastId[],
   ) {
-    for (const p of PLATFORM_CREW) {
+    for (const [i, dx] of CROWD_DX.entries()) {
+      const p = { ...castSprite(crowd[i] ?? 'salaryman'), dx };
       const img = scene.add
         .image(Math.round(markX + p.dx), LAYOUT.feetY, p.stand)
         .setOrigin(0.5, 1)

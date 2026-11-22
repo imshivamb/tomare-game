@@ -1,5 +1,7 @@
 import { Scene } from 'phaser';
-import { LANDMARKS, SPRITES, THEMED, THEMES, assetUrl, landmarkKey, themedKey } from '../art';
+import { STAGE1_ROUTE } from '../../shared/sim/route';
+import { station } from '../../shared/stations';
+import { CAST_IDS, SPRITES, THEMED, THEMES, assetUrl, castFiles, landmarkKey, themedKey } from '../art';
 
 export class Boot extends Scene {
   constructor() {
@@ -11,8 +13,12 @@ export class Boot extends Scene {
     for (const base of Object.values(THEMED)) {
       for (const t of THEMES) this.load.image(themedKey(base, t), assetUrl(`${themedKey(base, t)}.png`));
     }
-    for (const id of Object.keys(LANDMARKS)) {
-      for (const t of THEMES) this.load.image(landmarkKey(id, t), assetUrl(`${landmarkKey(id, t)}.png`));
+    for (const c of CAST_IDS) for (const f of castFiles(c)) this.load.image(f.key, assetUrl(f.file));
+    // Landmarks only for the stations on this run's route.
+    for (const def of STAGE1_ROUTE) {
+      const art = station(def.id)?.landmark.art;
+      if (!art) continue;
+      for (const t of THEMES) this.load.image(landmarkKey(art, t), assetUrl(`${landmarkKey(art, t)}.png`));
     }
   }
 

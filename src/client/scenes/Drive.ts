@@ -10,10 +10,9 @@ import { MODIFIERS, type Stop } from '../../shared/sim/stop';
 import {
   FILL,
   FX,
-  LANDMARKS,
+  LANDMARK_FOCUS_X,
   LAYOUT,
-  STAMPS,
-  assetUrl,
+  stampUrl,
   PARALLAX,
   SPRITES,
   TEXT,
@@ -26,6 +25,7 @@ import type { Sound } from '../audio';
 import type { Layout } from '../game';
 import { hintSeen, markHintSeen } from '../hints';
 import type { RunState } from '../run';
+import { station } from '../../shared/stations';
 import { fmtCm, nearMissText, type Hud } from '../ui';
 import { Confetti, Crew, Rain, Sparks, Straps } from './fx';
 
@@ -295,10 +295,11 @@ export class Drive extends Scene {
     tiles(-L.skyTop, L.skyTop + L.skyH, THEMED.sky, PARALLAX.sky, 0);
     tiles(L.farY, L.farH, THEMED.far, PARALLAX.far, 0.1);
     tiles(L.midY, L.midH, THEMED.mid, PARALLAX.mid, 0.2);
-    const lm = LANDMARKS[st.id];
-    if (lm) {
-      const baseX = markX + 16 - lm.focusX;
-      const img = this.add.image(baseX, 0, landmarkKey(st.id, t)).setOrigin(0, 0).setDepth(0.3);
+    const info = station(st.id);
+    const art = info?.landmark.art;
+    if (art) {
+      const baseX = markX + 16 - LANDMARK_FOCUS_X;
+      const img = this.add.image(baseX, 0, landmarkKey(art, t)).setOrigin(0, 0).setDepth(0.3);
       this.layers.push({ obj: img, f: PARALLAX.mid, baseX });
     }
     tiles(L.trackbedY, 36, THEMED.trackbed, 1, 0.5);
@@ -378,7 +379,7 @@ export class Drive extends Scene {
       .setFlipX(true)
       .setDepth(5);
 
-    this.crew = new Crew(this, markX);
+    this.crew = new Crew(this, markX, info?.crowd ?? []);
     this.sparks = new Sparks(this);
     this.confetti = new Confetti(this);
     this.rain = t === 'rain' ? new Rain(this) : null;
@@ -807,7 +808,7 @@ export class Drive extends Scene {
       guide: this.guideText(),
       compare,
       isLast: this.run.isLast,
-      stamp: stamp && STAMPS[this.stop.id] ? { url: assetUrl(STAMPS[this.stop.id] ?? ''), isNew: stamp.isNew } : null,
+      stamp: stamp ? ((url) => (url ? { url, isNew: stamp.isNew } : null))(stampUrl(this.stop.id)) : null,
     });
   }
 }

@@ -1025,10 +1025,10 @@ button {
 .book {
   position: absolute;
   inset: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
   padding: var(--space-4) var(--space-2) var(--space-6);
   box-sizing: border-box;
   background: var(--ink-900);
@@ -1036,15 +1036,15 @@ button {
 }
 .book-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: var(--space-2);
   margin: var(--space-4) 0;
   text-align: center;
 }
 .book-img {
   display: block;
-  width: 96px;
-  height: 96px;
+  width: 64px;
+  height: 64px;
   margin: 0 auto var(--space-1);
   image-rendering: pixelated;
 }
@@ -1056,11 +1056,11 @@ button {
   color: var(--ink-500);
 }
 .book-name {
-  font-size: var(--fs-32);
-  line-height: 36px;
+  line-height: 20px;
 }
 .book-sub {
-  white-space: nowrap;
+  line-height: 16px;
+  overflow-wrap: anywhere;
 }
 
 .toast {

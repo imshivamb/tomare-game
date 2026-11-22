@@ -49,7 +49,14 @@
   "cap-500": "#d9483b",
   "gold-400": "#e8b23a",
   "stamp-red": "#c43b3b",
-  "stamp-indigo": "#2f4b8f"
+  "stamp-indigo": "#2f4b8f",
+  "wood-500": "#5e5246",
+  "wood-700": "#463d34",
+  "sakura-200": "#f4b6c2",
+  "brick-500": "#b5553c",
+  "vermilion-500": "#c8473a",
+  "pink-300": "#f49ac1",
+  "kimono-500": "#3f5fa8"
  },
  "note": "Palette-indexed pixel maps. \".\" = transparent. Render 1 char = 1 art pixel, scale with nearest-neighbour.",
  "passengers": {
@@ -136,6 +143,93 @@
     "H": "hair-300",
     "s": "skin-300",
     "p": "cardigan-500"
+   }
+  },
+  "fashion": {
+   "rows": [
+    "..o...o..",
+    ".oPoooPo.",
+    "oPPPPPPPo",
+    "oPPssssPo",
+    ".osososo.",
+    ".ossssso.",
+    "..ooooo..",
+    ".owPPPwo.",
+    "owPPPPPwo",
+    "owPPPPPwo",
+    "owwwwwwwo",
+    "oswPwPwso",
+    ".owPwPwo.",
+    "..os.so..",
+    "..os.so..",
+    ".oPPoPPo.",
+    ".ooo.ooo."
+   ],
+   "legend": {
+    "o": "ink-900",
+    "P": "pink-300",
+    "s": "skin-300",
+    "w": "shirt-100"
+   }
+  },
+  "kimono": {
+   "rows": [
+    "...ooo...",
+    "..ohhho..",
+    ".ohhhhho.",
+    ".ohssssho",
+    ".osososo.",
+    ".ossssso.",
+    "..ooooo..",
+    ".oKwKKKo.",
+    "oKKKwKKKo",
+    "oKKKKwKKo",
+    "ogggggggo",
+    "osKKKKKso",
+    ".oKKKKKo.",
+    ".oKKKKKo.",
+    ".oKKKKKo.",
+    "..oKKKo..",
+    "..ow.wo.."
+   ],
+   "legend": {
+    "o": "ink-900",
+    "h": "hair-900",
+    "s": "skin-300",
+    "K": "kimono-500",
+    "w": "shirt-100",
+    "g": "gold-400"
+   }
+  },
+  "gamer": {
+   "rows": [
+    "..ooooo..",
+    ".ohhhhho.",
+    "rohhhhhor",
+    "rohssssor",
+    ".ooosooo.",
+    ".ossssso.",
+    "..ooooo..",
+    ".ocwcwco.",
+    "occcwcccb",
+    "owcccccwb",
+    "occcwcccb",
+    "osccccccb",
+    ".oyyyyyo.",
+    ".oyyoyyo.",
+    ".oyyoyyo.",
+    ".oyyoyyo.",
+    ".ooo.ooo."
+   ],
+   "legend": {
+    "o": "ink-900",
+    "h": "hair-900",
+    "s": "skin-300",
+    "r": "tie-500",
+    "c": "suit-500",
+    "w": "shirt-100",
+    "b": "bag-500",
+    "y": "gakuran-900"
    }
   },
   "tourist": {
