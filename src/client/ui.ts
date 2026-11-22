@@ -397,6 +397,7 @@ export class Hud {
     isLast: boolean;
   }): void {
     const { score: sc } = a;
+    this.clearPayoff();
     const r = this.result;
     r.replaceChildren();
     const card = el('div', 'card', r);
@@ -487,6 +488,7 @@ export class Hud {
     grade: Grade;
     compare: RunComparison | null;
   }): void {
+    this.clearPayoff();
     const r = this.result;
     r.replaceChildren();
     const card = el('div', 'card', r);
@@ -535,6 +537,11 @@ export class Hud {
     );
     r.classList.remove('hidden');
     r.scrollTop = 0;
+  }
+
+  /** The card repeats the tier and cm, so the payoff texts over the scene go. */
+  private clearPayoff(): void {
+    for (const e of [this.tierEl, this.offset, this.banner, this.call, this.best]) e.classList.add('hidden');
   }
 
   reset(): void {

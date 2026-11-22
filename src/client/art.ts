@@ -5,7 +5,7 @@
  * Colours come only from src/shared/theme.ts.
  */
 
-import { color, themed, type ThemeId } from '../shared/theme';
+import { color, PALETTE, themed, type ThemeId } from '../shared/theme';
 
 export type Theme = ThemeId;
 
@@ -28,14 +28,43 @@ export const SPRITES = {
   grandmaLean: { key: 'p-grandma-lean', file: 'passenger-grandma-lean.png' },
   tourist: { key: 'p-tourist', file: 'passenger-tourist.png' },
   touristLean: { key: 'p-tourist-lean', file: 'passenger-tourist-lean.png' },
+  salarymanCheer: { key: 'p-salaryman-cheer', file: 'passenger-salaryman-cheer.png' },
+  studentCheer: { key: 'p-student-cheer', file: 'passenger-student-cheer.png' },
+  grandmaCheer: { key: 'p-grandma-cheer', file: 'passenger-grandma-cheer.png' },
+  touristCheer: { key: 'p-tourist-cheer', file: 'passenger-tourist-cheer.png' },
+  board: { key: 'station-board', file: 'station-board.png' },
 } as const;
+
+/** Eki stamp per station id (48 x 48 PNGs from tools/art). */
+export const STAMPS: Record<string, string> = {
+  harajuku: 'stamp-harajuku-torii.png',
+  yoyogi: 'stamp-yoyogi-ginkgo.png',
+  shinjuku: 'stamp-shinjuku-towers.png',
+};
+
+/**
+ * Station landmarks in the mid layer: one 480 x 190 image per theme (`landmark-${id}-${theme}`),
+ * `focusX` is the x in the image that should sit over the stop mark when the train has stopped.
+ * Stations without an entry show only the generic city.
+ */
+export const LANDMARKS: Record<string, { focusX: number }> = {
+  harajuku: { focusX: 360 },
+  shinjuku: { focusX: 300 },
+};
+
+export function landmarkKey(id: string, theme: Theme): string {
+  return `landmark-${id}-${theme}`;
+}
 
 /** Waiting passengers behind the yellow line: stand + lean frame, x offset from the mark (px), sway. */
 export const PLATFORM_CREW = [
-  { stand: SPRITES.student.key, lean: SPRITES.studentLean.key, dx: -150, wobble: 0.9 },
-  { stand: SPRITES.salaryman.key, lean: SPRITES.salarymanLean.key, dx: -112, wobble: 1 },
-  { stand: SPRITES.grandma.key, lean: SPRITES.grandmaLean.key, dx: -66, wobble: 1.6 },
-  { stand: SPRITES.tourist.key, lean: SPRITES.touristLean.key, dx: -30, wobble: 1.2 },
+  { stand: SPRITES.grandma.key, lean: SPRITES.grandmaLean.key, cheer: SPRITES.grandmaCheer.key, dx: -236, wobble: 1.5 },
+  { stand: SPRITES.tourist.key, lean: SPRITES.touristLean.key, cheer: SPRITES.touristCheer.key, dx: -196, wobble: 1.1 },
+  { stand: SPRITES.student.key, lean: SPRITES.studentLean.key, cheer: SPRITES.studentCheer.key, dx: -150, wobble: 0.9 },
+  { stand: SPRITES.salaryman.key, lean: SPRITES.salarymanLean.key, cheer: SPRITES.salarymanCheer.key, dx: -112, wobble: 1 },
+  { stand: SPRITES.grandma.key, lean: SPRITES.grandmaLean.key, cheer: SPRITES.grandmaCheer.key, dx: -66, wobble: 1.6 },
+  { stand: SPRITES.tourist.key, lean: SPRITES.touristLean.key, cheer: SPRITES.touristCheer.key, dx: -30, wobble: 1.2 },
+  { stand: SPRITES.salaryman.key, lean: SPRITES.salarymanLean.key, cheer: SPRITES.salarymanCheer.key, dx: 64, wobble: 1 },
 ] as const;
 
 /** Strap pivots in car-local px (top of the window band), skipping windows hidden by doors. */
@@ -48,8 +77,13 @@ export const THEMED = {
   trackbed: 'trackbed',
   platform: 'platform',
   ground: 'ground',
-  deep: 'deep',
   platformEnd: 'platform-end',
+  far: 'far',
+  mid: 'mid',
+  canopy: 'canopy',
+  pillar: 'pillar',
+  fg: 'fg',
+  pole: 'pole',
 } as const;
 
 export const THEMES: readonly Theme[] = ['day', 'rain', 'night'];
@@ -76,6 +110,7 @@ export const FX = {
   sparkHot: color('tactile-400'),
   /** "Your best" ghost tint. */
   bestGhost: color('stamp-indigo'),
+  rain: color('steel-100'),
   confetti: [
     color('result-gold'),
     color('yamanote-300'),
@@ -86,6 +121,14 @@ export const FX = {
   ],
 } as const;
 
+/** Canvas text colours (Phaser Text takes CSS strings). */
+export const TEXT = {
+  board: PALETTE['ink-900'],
+} as const;
+
+/** Parallax scroll factors from ART.md (world = 1). */
+export const PARALLAX = { sky: 0.05, far: 0.05, mid: 0.25, fg: 1.6 } as const;
+
 /** World layout in art pixels, matching tools/art (gen.compose / layers.py). */
 export const LAYOUT = {
   /** Art pixels per metre: a 160 px car is a 20 m car. */
@@ -93,13 +136,26 @@ export const LAYOUT = {
   /** The sky texture runs from y −skyTop to the horizon at y 178. */
   skyTop: 240,
   skyH: 178,
-  /** Second track and wall below the near rails, y 270..470. */
-  deepH: 200,
   trackbedY: 178,
+  /** Parallax strips: far skyline y 60..177, mid city y 96..177, landmarks y 0..189. */
+  farY: 60,
+  farH: 118,
+  midY: 96,
+  midH: 82,
+  /** Canopy (roof + lamp) y 111..125 over the platform; pillars 125..196; the board hangs at 125. */
+  canopyY: 111,
+  canopyH: 15,
+  pillarY: 125,
+  boardY: 125,
+  boardW: 84,
+  /** Platform top + face are 45 px (to y 241); the foreground (near rails, 2nd track, wall) below. */
+  faceH: 45,
+  fgY: 241,
+  fgH: 229,
+  /** Catenary pole sprite top. */
+  poleY: 60,
   trainY: 170,
   nearY: 196,
-  /** Near strip is 74 px tall: down to canvas y 270. */
-  bottomY: 270,
   /** Stop mark sprite (15 x 19): top y, and the post foot's x inside the sprite. */
   stopMarkY: 177,
   stopMarkFootX: 7,

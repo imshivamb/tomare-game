@@ -205,3 +205,38 @@ export class Sparks {
     }
   }
 }
+
+/**
+ * Rain streaks over the scene, angled by the train's speed (steeper when slow). Positions live in
+ * a zoom-1 view-sized box and are mapped onto whatever the camera shows, in whole art pixels.
+ */
+export class Rain {
+  private readonly g: Phaser.GameObjects.Graphics;
+  private readonly drops: { x: number; y: number; len: number }[] = [];
+
+  constructor(scene: Phaser.Scene) {
+    this.g = scene.add.graphics().setDepth(8);
+    for (let i = 0; i < 150; i++) {
+      this.drops.push({ x: Math.random() * 600, y: Math.random() * 1000, len: 4 + Math.floor(Math.random() * 4) });
+    }
+  }
+
+  update(dt: number, view: Phaser.Geom.Rectangle, kmh: number, w: number, h: number): void {
+    const slope = Math.min(1.1, kmh / 36); // px left per px down
+    const fall = 300;
+    const g = this.g;
+    g.clear();
+    g.fillStyle(FX.rain, 0.6);
+    const s = view.width / w;
+    for (const d of this.drops) {
+      d.y += fall * dt;
+      d.x -= slope * fall * dt;
+      if (d.y > h) d.y -= h;
+      if (d.x < 0) d.x += w;
+      if (d.x > w) d.x -= w;
+      const sx = view.x + (d.x % w) * s;
+      const sy = view.y + (d.y % h) * s;
+      for (let i = 0; i < d.len; i++) g.fillRect(Math.round(sx - slope * i), Math.round(sy + i), 1, 1);
+    }
+  }
+}

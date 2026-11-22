@@ -7,13 +7,25 @@ import { InputRecorder, LogPlayer } from '../../shared/sim/replay';
 import { keepsStreak, multipliers, scoreStop, type StopScore } from '../../shared/sim/score';
 import { initialState, isFinished, predictStop, speedKmh, step, type SimState } from '../../shared/sim/sim';
 import { MODIFIERS, type Stop } from '../../shared/sim/stop';
-import { FILL, FX, LAYOUT, SPRITES, THEMED, themedKey, type Theme } from '../art';
+import {
+  FILL,
+  FX,
+  LANDMARKS,
+  LAYOUT,
+  PARALLAX,
+  SPRITES,
+  TEXT,
+  THEMED,
+  landmarkKey,
+  themedKey,
+  type Theme,
+} from '../art';
 import type { Sound } from '../audio';
 import type { Layout } from '../game';
 import { hintSeen, markHintSeen } from '../hints';
 import type { RunState } from '../run';
 import { fmtCm, nearMissText, type Hud } from '../ui';
-import { Confetti, Crew, Sparks, Straps } from './fx';
+import { Confetti, Crew, Rain, Sparks, Straps } from './fx';
 
 /** Presentation tuning (never affects the sim or the score). */
 const CAM = {
@@ -27,8 +39,11 @@ const CAM = {
   photoZoomLandscape: 2,
   /** At speed the camera centres the lead car; wider views also look ahead by this share. */
   lookAhead: 0.35,
-  /** The platform edge sits this far down the screen (0 = top, 1 = bottom). */
+  /** The platform edge sits this far down the screen (0 = top, 1 = bottom)… */
   platformAt: 0.57,
+  /** …and higher on the result cards (zoomed back out), so the station shows above the card. */
+  resultPlatformAt: 0.36,
+  resultPlatformAtLandscape: 0.66,
   dimMax: 0.3,
   overrunShake: 0.012,
 };
@@ -44,7 +59,12 @@ const GUIDE = {
 };
 const BOARD_MS = 1000;
 /** Test hook: `?autopilot` drives the ideal log through the normal lever path. */
-const AUTOPILOT = new URLSearchParams(window.location.search).has('autopilot');
+const PARAMS = new URLSearchParams(window.location.search);
+const AUTOPILOT = PARAMS.has('autopilot');
+/** Preview hook: `?theme=night` (or day/rain) forces the look of every stop. */
+const THEME_OVERRIDE: Theme | null = ((v) => (v === 'day' || v === 'rain' || v === 'night' ? v : null))(
+  PARAMS.get('theme'),
+);
 
 /** Signed metres for the guide line: "4.4 m past" / "8 m short". */
 function fmtM(m: number): string {
@@ -68,6 +88,7 @@ export class Drive extends Scene {
   private acc = 0;
   private phase: Phase = 'board';
   private zoom = 1;
+  private platformAt = CAM.platformAt;
   private tension = 0;
   private lastSecond = 0;
   private overrunShown = false;
@@ -89,6 +110,10 @@ export class Drive extends Scene {
   private attendant!: Phaser.GameObjects.Image;
   /** First approach ever: a bouncing arrow over the stop mark. */
   private markHint: Phaser.GameObjects.Image | null = null;
+  private markX = 0;
+  private layers: { obj: Phaser.GameObjects.TileSprite | Phaser.GameObjects.Image; f: number; baseX: number }[] = [];
+  private poles: Phaser.GameObjects.Image[] = [];
+  private rain: Rain | null = null;
 
   constructor(
     private readonly sfx: Sound,
@@ -156,6 +181,7 @@ export class Drive extends Scene {
 
   showRunResult(): void {
     this.phase = 'run';
+    this.pullBack();
     const total = this.run.total();
     this.hud.showRunResult({
       stops: this.run.results.map((score, i) => ({ stop: this.run.stop(i), score })),
@@ -171,13 +197,14 @@ export class Drive extends Scene {
 
   create() {
     this.stop = this.run.stop();
-    this.theme = this.stop.modifier === 'wet' ? 'rain' : 'day';
+    this.theme = THEME_OVERRIDE ?? (this.stop.modifier === 'wet' ? 'rain' : 'day');
     this.s = initialState(this.stop.conditions);
     this.prev = this.s;
     this.lever = 0;
     this.recorder = new InputRecorder();
     this.acc = 0;
     this.zoom = 1;
+    this.platformAt = CAM.platformAt;
     this.tension = 0;
     this.lastSecond = 0;
     this.overrunShown = false;
@@ -251,47 +278,79 @@ export class Drive extends Scene {
     const x0 = this.mToX(-60);
     const x1 = this.mToX(st.markM + RUNAWAY_PAST_MARK_M + 80);
     const w = x1 - x0;
+    const markX = Math.round(this.mToX(st.markM));
+    this.markX = markX;
+    this.layers = [];
+    const tiles = (y: number, h: number, base: string, f: number, depth: number) => {
+      const o = this.add.tileSprite(x0, y, w, h, themedKey(base, t)).setOrigin(0, 0).setDepth(depth);
+      if (f !== 1) this.layers.push({ obj: o, f, baseX: 0 });
+      return o;
+    };
 
+    // Layer 1: sky bands and the far skyline (0.05). Layer 2: mid city and the landmark (0.25).
     this.add.rectangle(x0, -L.skyTop - 1000, w, 1000, FILL[t].skyTop).setOrigin(0, 0);
-    this.add
-      .tileSprite(x0, -L.skyTop, w, L.skyTop + L.skyH, themedKey(THEMED.sky, t))
-      .setOrigin(0, 0);
-    this.add.tileSprite(x0, L.trackbedY, w, 36, themedKey(THEMED.trackbed, t)).setOrigin(0, 0);
+    tiles(-L.skyTop, L.skyTop + L.skyH, THEMED.sky, PARALLAX.sky, 0);
+    tiles(L.farY, L.farH, THEMED.far, PARALLAX.far, 0.1);
+    tiles(L.midY, L.midH, THEMED.mid, PARALLAX.mid, 0.2);
+    const lm = LANDMARKS[st.id];
+    if (lm) {
+      const baseX = markX + 16 - lm.focusX;
+      const img = this.add.image(baseX, 0, landmarkKey(st.id, t)).setOrigin(0, 0).setDepth(0.3);
+      this.layers.push({ obj: img, f: PARALLAX.mid, baseX });
+    }
+    tiles(L.trackbedY, 36, THEMED.trackbed, 1, 0.5);
+    tiles(L.nearY, L.faceH, THEMED.ground, 1, 1);
 
-    const nearH = L.bottomY - L.nearY;
+    // Layer 5 (1.6): near rails, the second track, the wall and fence; then plain ground below.
+    tiles(L.fgY, L.fgH, THEMED.fg, PARALLAX.fg, 3.2);
     this.add
-      .tileSprite(x0, L.nearY, w, nearH, themedKey(THEMED.ground, t))
+      .rectangle(x0, L.fgY + L.fgH, w, 1000, FILL[t].ground)
       .setOrigin(0, 0)
-      .setDepth(1);
-    this.add
-      .tileSprite(x0, L.bottomY, w, L.deepH, themedKey(THEMED.deep, t))
-      .setOrigin(0, 0)
-      .setDepth(1);
-    this.add
-      .rectangle(x0, L.bottomY + L.deepH, w, 1000, FILL[t].ground)
-      .setOrigin(0, 0)
-      .setDepth(1);
+      .setDepth(3.2);
 
-    // Tension dim: over sky and track, under the train and platform.
+    // Tension dim: over sky and city, under the station, the train and the platform.
     this.dim = this.add
-      .rectangle(x0, -L.skyTop - 1000, w, 1000 + L.skyTop + L.bottomY, FX.dim, 1)
+      .rectangle(x0, -L.skyTop - 1000, w, 1000 + L.skyTop + L.fgY, FX.dim, 1)
       .setOrigin(0, 0)
       .setDepth(1.5)
       .setAlpha(0);
 
-    // Visual platform: rear end at platformStartM; front end where the nose sits when the judged
-    // door is at platformEndM (so "door past the overrun limit" = "nose off the platform").
+    // Layer 3, the station: platform, canopy with lamps, pillars, the hanging name board.
+    // Rear end at platformStartM; front end where the nose sits when the judged door is at
+    // platformEndM (so "door past the overrun limit" = "nose off the platform").
     const pStart = Math.round(this.mToX(st.platformStartM));
     const pEnd = Math.round(this.mToX(st.platformEndM) + (L.carW - L.judgedDoorX));
     this.add
-      .tileSprite(pStart, L.nearY, pEnd - pStart, nearH, themedKey(THEMED.platform, t))
+      .tileSprite(pStart, L.nearY, pEnd - pStart, L.faceH, themedKey(THEMED.platform, t))
       .setOrigin(0, 0)
       .setDepth(3);
     const endKey = themedKey(THEMED.platformEnd, t);
     this.add.image(pStart - 8, L.nearY, endKey).setOrigin(0, 0).setDepth(3);
     this.add.image(pEnd, L.nearY, endKey).setOrigin(0, 0).setFlipX(true).setDepth(3);
+    this.add
+      .tileSprite(pStart, L.canopyY, pEnd - pStart, L.canopyH, themedKey(THEMED.canopy, t))
+      .setOrigin(0, 0)
+      .setDepth(1.6);
+    // Pillars every 96 px on the tile seams, never in front of the judged door at the mark.
+    for (let x = pStart + 48; x < pEnd - 8; x += 96) {
+      if (Math.abs(x + 2 - markX) < 16) continue;
+      this.add.image(x, L.pillarY, themedKey(THEMED.pillar, t)).setOrigin(0, 0).setDepth(2.6);
+    }
+    const boardX = markX - 100 - L.boardW / 2;
+    this.add.image(boardX, L.boardY, SPRITES.board.key).setOrigin(0, 0).setDepth(1.65);
+    const text = (y: number, s: string) =>
+      this.add
+        .text(boardX + L.boardW / 2, y, s, {
+          fontFamily: '"DotGothic16"',
+          fontSize: '16px',
+          color: TEXT.board,
+          resolution: 1,
+        })
+        .setOrigin(0.5, 0)
+        .setDepth(1.66);
+    text(L.boardY + 4, st.nameJa);
+    text(L.boardY + 19, st.name);
 
-    const markX = Math.round(this.mToX(st.markM));
     this.add
       .image(markX - L.stopMarkFootX, L.stopMarkY, SPRITES.stopMark.key)
       .setOrigin(0, 0)
@@ -322,6 +381,15 @@ export class Drive extends Scene {
     this.crew = new Crew(this, markX);
     this.sparks = new Sparks(this);
     this.confetti = new Confetti(this);
+    this.rain = t === 'rain' ? new Rain(this) : null;
+
+    // Catenary poles whip past in front of everything (1.6), placed clear of the mark at the stop.
+    this.poles = [];
+    for (let x = markX - 110 - 220 * 12; x < markX + 220 * 8; x += 220) {
+      const pole = this.add.image(x - 15, L.poleY, themedKey(THEMED.pole, t)).setOrigin(0, 0).setDepth(6.5);
+      this.layers.push({ obj: pole, f: PARALLAX.fg, baseX: x - 15 });
+      this.poles.push(pole);
+    }
 
     this.train = this.makeTrain(1, L.trainY, 2);
     const cars = this.train.list.filter(
@@ -330,6 +398,16 @@ export class Drive extends Scene {
     this.straps = new Straps(this, cars, this.train);
     // The judged door gets a small pointer in the mark's orange.
     this.train.add(this.add.image(0, -1, SPRITES.doorMarker.key).setOrigin(0.5, 1));
+  }
+
+  /** Parallax: a layer with factor f is offset by (camera − mark)·(1 − f), so at the stop every
+   * layer sits where it was placed (landmarks frame the mark) and the camera moves in whole px. */
+  private placeParallax(cx: number): void {
+    for (const l of this.layers) {
+      const d = Math.round((cx - this.markX) * (1 - l.f));
+      if (l.obj instanceof Phaser.GameObjects.TileSprite) l.obj.tilePositionX = -d;
+      else l.obj.setX(l.baseX + d);
+    }
   }
 
   private placeCamera(dtS: number): void {
@@ -359,8 +437,9 @@ export class Drive extends Scene {
     const close = doorX + gap / 2;
     const cx = close + (far - close) * k;
     // Platform edge at ~57% of the screen height.
-    const cy = LAYOUT.nearY + (0.5 - CAM.platformAt) * visH;
+    const cy = LAYOUT.nearY + (0.5 - this.platformAt) * visH;
     cam.centerOn(Math.round(cx), Math.round(cy));
+    this.placeParallax(Math.round(cx));
   }
 
   /** Judged-door x in art pixels, interpolated between sim ticks for smooth motion. */
@@ -416,6 +495,8 @@ export class Drive extends Scene {
     this.crew.update(feltKmhs, dtS);
     this.sparks.update(dtS);
     this.confetti.update(dtS);
+    const poleAlpha = this.phase === 'drive' || this.phase === 'board' ? 1 - this.tension : 0;
+    for (const p of this.poles) p.setAlpha(poleAlpha);
     if (this.s.slipping && !this.s.stopped) {
       for (const car of [-LAYOUT.carW - LAYOUT.carGap, 0]) {
         const wx = LAYOUT.wheelX[Math.floor(Math.random() * LAYOUT.wheelX.length)] ?? 0;
@@ -429,6 +510,7 @@ export class Drive extends Scene {
     if (this.phase === 'drive') this.dim.setAlpha(CAM.dimMax * this.tension);
     const gAlpha = this.updateGuide();
     this.placeCamera(dtS);
+    this.rain?.update(dtS, this.cameras.main.worldView, kmh, this.layout.artW, this.layout.artH);
 
     const live = this.phase === 'drive';
     if (AUTOPILOT) {
@@ -661,12 +743,32 @@ export class Drive extends Scene {
     return `${label} at 60 m would stop ${fmtCm(Math.round((g.posM - this.stop.markM) * 100))}`;
   }
 
+  /** Ease back out to the whole station (and its landmark) behind the result card. */
+  private pullBack(): void {
+    const to = this.layout.portrait ? CAM.resultPlatformAt : CAM.resultPlatformAtLandscape;
+    if (this.zoom === 1 && this.platformAt === to) return;
+    const z0 = this.zoom;
+    const p0 = this.platformAt;
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: 450,
+      ease: 'Cubic.easeInOut',
+      onUpdate: (tw) => {
+        const v = tw.getValue() ?? 1;
+        this.zoom = z0 + (1 - z0) * v;
+        this.platformAt = p0 + (to - p0) * v;
+      },
+    });
+  }
+
   private showResult(
     sc: StopScore,
     mult: number,
     compare: ReturnType<RunState['record']>['stop'],
   ): void {
     this.phase = 'result';
+    this.pullBack();
     this.hud.showStopResult({
       stop: this.stop,
       index: this.run.index,

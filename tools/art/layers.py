@@ -68,7 +68,7 @@ def track_bed(col):
 
 def near_rails(d, col, y0):
     """Near track in front of the platform face (canvas y 241..269)."""
-    d.rectangle([0, y0, TILE, NEAR_H], fill=col('concrete-500'))
+    d.rectangle([0, y0, TILE, y0 + 29], fill=col('concrete-500'))
     for x in range(0, TILE, 6):
         d.rectangle([x, y0 + 5, x + 3, y0 + 6], fill=col('steel-500'))
         d.rectangle([x, y0 + 17, x + 3, y0 + 18], fill=col('steel-500'))
@@ -76,9 +76,13 @@ def near_rails(d, col, y0):
     d.rectangle([0, y0 + 21, TILE, y0 + 22], fill=col('steel-300'))
 
 
-def platform(col):
-    """Same drawing as gen.compose, cut to a 48 px repeat."""
-    im = Image.new('RGBA', (TILE, NEAR_H)); d = ImageDraw.Draw(im)
+FACE_H = 45        # platform top + face: canvas y 196..240; the near rails below are foreground
+
+
+def platform(col, theme='day'):
+    """Same drawing as gen.compose, cut to a 48 px repeat. Rain: wet glints; night: a lamp pool
+    under each canopy lamp (lamps sit at x 24 of every 48 px canopy tile)."""
+    im = Image.new('RGBA', (TILE, FACE_H)); d = ImageDraw.Draw(im)
     d.rectangle([0, 0, TILE, 9], fill=col('concrete-100'))
     d.rectangle([0, 1, TILE, 3], fill=col('tactile-400'))
     for x in range(0, TILE, 3):
@@ -89,19 +93,26 @@ def platform(col):
         d.rectangle([x, 13, x, 45], fill=col('concrete-500'))
     d.rectangle([6, 30, 36, 33], fill=shade(col('concrete-300'), .9))
     d.rectangle([0, 0, TILE, 0], fill=col('concrete-500'))
-    near_rails(d, col, 45)
+    if theme == 'night':
+        pool = mix(col('concrete-100'), C['lamp-300'], .45)
+        d.rectangle([12, 4, 36, 9], fill=pool)
+        d.rectangle([16, 1, 32, 3], fill=mix(col('tactile-400'), C['lamp-300'], .5))
+    if theme == 'rain':
+        glint = mix(col('concrete-100'), C['paper-100'], .7)
+        for x, y, w in ((3, 5, 3), (17, 7, 5), (30, 5, 2), (39, 8, 4)):
+            d.rectangle([x, y, x + w, y], fill=glint)
+        d.rectangle([8, 14, 20, 14], fill=shade(col('concrete-300'), .85))  # damp streak on the face
     return im
 
 
 def ground(col):
-    """Near side where there is no platform: ballast and the near rails, the train's bogies show."""
-    im = Image.new('RGBA', (TILE, NEAR_H)); d = ImageDraw.Draw(im)
+    """Near side where there is no platform: ballast; the train's bogies show."""
+    im = Image.new('RGBA', (TILE, FACE_H)); d = ImageDraw.Draw(im)
     base = mix(col('concrete-500'), col('concrete-300'), .3)
     d.rectangle([0, 18, TILE, 45], fill=base)
     for i, x in enumerate(range(1, TILE, 5)):  # gravel speckle, fixed pattern so the tile repeats
         d.point((x, 22 + (i * 7) % 20), fill=shade(base, .8))
         d.point(((x + 2) % TILE, 26 + (i * 11) % 16), fill=shade(base, 1.1))
-    near_rails(d, col, 45)
     return im
 
 
@@ -135,7 +146,7 @@ def deep_ground(col):
 
 def platform_end(col):
     """8 px ramp that closes either end of the platform (draw flipped for the far end)."""
-    w = 8; im = Image.new('RGBA', (w, NEAR_H)); d = ImageDraw.Draw(im)
+    w = 8; im = Image.new('RGBA', (w, FACE_H)); d = ImageDraw.Draw(im)
     for x in range(w):
         top = x  # sloped end, rises left to right
         d.rectangle([x, top, x, 45], fill=col('concrete-300'))
@@ -194,14 +205,202 @@ def strap():
     return im
 
 
+# ---------------- Stage 2: parallax layers, station structure, landmarks ----------------
+import random, zlib
+import stations
+
+FAR_Y = 60      # far skyline strip: canvas y 60..177
+MID_Y = 96      # mid city strip: canvas y 96..177
+LM_Y = 0        # landmark images: canvas y 0..189
+FG_Y = 241      # foreground strip: near rails, second track, wall + fence, canvas y 241..469
+LIT = {'day': .08, 'rain': .25, 'night': .7}
+
+
+def haze_to(theme):
+    sky = token('sky-100', theme)
+    return lambda c, t: mix(c, sky, t)
+
+
+def far_skyline(theme):
+    """Layer 1: hazed tower silhouettes in the far blues. Tileable 480 px."""
+    col = theme_col(theme); haze = haze_to(theme); rnd = random.Random(11)
+    im = Image.new('RGBA', (W, BED_Y - FAR_Y)); d = ImageDraw.Draw(im)
+    x = 0
+    while x < W:
+        bw = min(rnd.randint(14, 34), W - x); bh = rnd.randint(30, 96)
+        top = BED_Y - 18 - bh - FAR_Y
+        d.rectangle([x, top, x + bw - 1, im.size[1]], fill=haze(col('far-200' if rnd.random() < .5 else 'far-100'), .3))
+        if theme == 'night':
+            for _ in range(bw * bh // 60):
+                d.point((x + rnd.randint(1, max(1, bw - 2)), top + rnd.randint(3, bh)), fill=C['lamp-300'])
+        x += bw + rnd.randint(0, 3)
+    return im
+
+
+def mid_city(theme):
+    """Layer 2: apartment blocks with balconies, blank billboards, trees. Tileable 480 px."""
+    col = theme_col(theme); haze = haze_to(theme); rnd = random.Random(5)
+    h = BED_Y - MID_Y; im = Image.new('RGBA', (W, h)); d = ImageDraw.Draw(im)
+    x = 2
+    while x < W - 30:
+        bw = min(rnd.randint(36, 64), W - 8 - x); bh = rnd.randint(36, 66); top = h - bh
+        base = rnd.choice(['mid-100', 'mid-200', 'mid-300', 'mid-400'])
+        bc = haze(col(base), .28)
+        d.rectangle([x, top, x + bw, h], fill=bc)
+        d.rectangle([x, top, x + bw, top + 1], fill=shade(bc, .85))
+        for fy in range(top + 6, h - 2, 8):
+            d.rectangle([x + 2, fy + 4, x + bw - 2, fy + 4], fill=shade(bc, .8))
+            for wx in range(x + 4, x + bw - 6, 9):
+                lit = rnd.random() < LIT[theme]
+                d.rectangle([wx, fy, wx + 4, fy + 3], fill=C['lamp-300'] if lit else haze(col('glass-500'), .35))
+        if rnd.random() < .3 and bw >= 44 and top > 14:  # blank rooftop billboard, no text or brands
+            d.rectangle([x + 6, top - 12, x + bw - 6, top - 3], fill=col('paper-100'))
+            d.rectangle([x + 9, top - 10, x + 20, top - 5], fill=col('cap-500'))
+            d.rectangle([x + 23, top - 9, x + bw - 9, top - 8], fill=col('ink-500'))
+            d.rectangle([x + 23, top - 6, x + bw - 14, top - 6], fill=col('ink-500'))
+            d.line([x + 10, top - 3, x + 10, top], fill=col('ink-700')); d.line([x + bw - 10, top - 3, x + bw - 10, top], fill=col('ink-700'))
+        x += bw + rnd.randint(2, 10)
+        if rnd.random() < .4 and x < W - 16:
+            d.ellipse([x - 2, h - 18, x + 12, h], fill=col('leaf-300')); d.ellipse([x + 1, h - 12, x + 13, h], fill=col('leaf-500'))
+    return im
+
+
+def landmark(station, theme):
+    """Station landmark on a transparent 480 x 190 image (canvas y 0..189), drawn by stations.py.
+    Rain draws the day silhouettes in the rain palette, without Fuji (clear days only)."""
+    col = theme_col(theme)
+    im = Image.new('RGBA', (W, 190)); d = ImageDraw.Draw(im)
+    rnd = random.Random(zlib.crc32(station.encode()) % 1000)
+    th = 'night' if theme == 'night' else 'day'
+    if station == 'shinjuku' and theme == 'rain':
+        # skip the clear-day Fuji: draw on a scratch image and copy everything but the left 120 px
+        stations.LANDMARKS[station](d, th, col, rnd)
+        im.paste(Image.new('RGBA', (120, 190)), (0, 0))
+    else:
+        stations.LANDMARKS[station](d, th, col, rnd)
+    return im
+
+
+CANOPY_H = 15   # canvas y 111..125: roof, fascia, lamp
+
+
+def canopy(theme):
+    """Station canopy roof with one lamp, 48 px repeat (lamp centre x 24)."""
+    col = theme_col(theme)
+    im = Image.new('RGBA', (TILE, CANOPY_H)); d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, TILE, 0], fill=col('ink-700'))
+    d.rectangle([0, 1, TILE, 10], fill=col('roof-300'))
+    for x in range(0, TILE, 8):
+        d.line([x, 2, x, 9], fill=shade(col('roof-300'), .9))
+    d.rectangle([0, 10, TILE, 12], fill=col('roof-500'))
+    lamp = C['lamp-300'] if theme != 'day' else col('paper-100')
+    d.rectangle([19, 13, 29, 14], fill=lamp)
+    return im
+
+
+def pillar(theme):
+    """Canopy pillar, 5 x 72 (canvas y 125..196), stands on the platform in front of the train."""
+    col = theme_col(theme)
+    im = Image.new('RGBA', (5, 196 - 125)); d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, 4, im.size[1]], fill=col('roof-500'))
+    d.rectangle([0, 0, 0, im.size[1]], fill=col('ink-700'))
+    d.rectangle([1, 0, 3, 1], fill=col('roof-300'))
+    return im
+
+
+BOARD_W, BOARD_H = 84, 38
+
+
+def station_board():
+    """Hanging station name board, blank: the name is drawn in DotGothic16 at runtime.
+    84 x 42: two hangers (4 px) then the panel with a line-colour band along the bottom."""
+    im = Image.new('RGBA', (BOARD_W, BOARD_H + 4)); d = ImageDraw.Draw(im)
+    d.line([8, 0, 8, 3], fill=C['ink-700']); d.line([BOARD_W - 9, 0, BOARD_W - 9, 3], fill=C['ink-700'])
+    d.rectangle([0, 4, BOARD_W - 1, BOARD_H + 3], fill=C['ink-700'])
+    d.rectangle([1, 5, BOARD_W - 2, BOARD_H + 2], fill=C['paper-100'])
+    d.rectangle([1, BOARD_H - 1, BOARD_W - 2, BOARD_H + 1], fill=C['yamanote-500'])
+    return im
+
+
+def foreground(theme):
+    """Layer 5 (scroll 1.6): near rails, a second track, the retaining wall with a fence, ground.
+    48 px repeat, canvas y 241..469."""
+    col = theme_col(theme)
+    im = Image.new('RGBA', (TILE, 29 + DEEP_H)); d = ImageDraw.Draw(im)
+    near_rails(d, col, 0)
+    deep = deep_ground(col)
+    im.paste(deep, (0, 29))
+    # fence on the retaining wall (wall top at deep y 40)
+    fy = 29 + 40
+    for x in range(0, TILE, 12):
+        d.rectangle([x, fy - 12, x + 1, fy - 1], fill=col('ink-700'))
+    d.rectangle([0, fy - 11, TILE, fy - 11], fill=col('steel-500'))
+    d.rectangle([0, fy - 6, TILE, fy - 6], fill=col('steel-500'))
+    return im
+
+
+def catenary_pole(theme):
+    """Layer 5: a catenary pole with its arm, 30 x 190 (canvas y 60..249). Whips past at speed."""
+    col = theme_col(theme)
+    im = Image.new('RGBA', (30, 190)); d = ImageDraw.Draw(im)
+    d.rectangle([11, 0, 18, 189], fill=col('ink-700'))
+    d.rectangle([12, 0, 13, 189], fill=col('ink-500'))
+    d.rectangle([0, 14, 29, 16], fill=col('ink-700'))
+    d.line([2, 17, 2, 22], fill=col('ink-500')); d.line([27, 17, 27, 22], fill=col('ink-500'))
+    return im
+
+
+def cheer(name):
+    """Cheer frame: both arms up (skin hands above the shoulders), 11 px wide like the lean frame."""
+    rows, legend = gen.PEOPLE[name]
+    base = gen.from_map(rows, legend)
+    w, h = base.size
+    im = Image.new('RGBA', (w + 2, h)); im.paste(base, (1, 0), base)
+    d = ImageDraw.Draw(im)
+    top = 1 if name != 'grandma' else 2
+    for x in (0, w + 1):
+        d.rectangle([x, top + 2, x, 9], fill=C['ink-900'])
+        d.point((x, top + 1), fill=C['skin-300'])
+        d.point((x, top), fill=C['ink-900'])
+    return im
+
+
+EXTRA_MOTIFS = {
+ # Yoyogi: a ginkgo leaf (generic, no logo)
+ 'yoyogi-ginkgo': [
+  "....................", "....................", "..XXXXXXXXXXXXXXXX..", ".XXXXXXXX.XXXXXXXXX.",
+  ".XXXXXXXX.XXXXXXXXX.", "..XXXXXXX.XXXXXXXX..", "..XXXXXXX.XXXXXXXX..", "...XXXXXX.XXXXXXX...",
+  "...XXXXXXXXXXXXXX...", "....XXXXXXXXXXXX....", ".....XXXXXXXXXX.....", "......XXXXXXXX......",
+  ".......XXXXXX.......", "........XXXX........", ".........XX.........", ".........XX.........",
+  ".........XX.........", ".........XX.........", "....................", "...................."],
+}
+
+
+if __name__ == '__main__':
+    for t in THEMES:
+        far_skyline(t).save(f'{OUT}/far-{t}.png')
+        mid_city(t).save(f'{OUT}/mid-{t}.png')
+        canopy(t).save(f'{OUT}/canopy-{t}.png')
+        pillar(t).save(f'{OUT}/pillar-{t}.png')
+        foreground(t).save(f'{OUT}/fg-{t}.png')
+        catenary_pole(t).save(f'{OUT}/pole-{t}.png')
+        for st in ('harajuku', 'shinjuku'):
+            landmark(st, t).save(f'{OUT}/landmark-{st}-{t}.png')
+    station_board().save(f'{OUT}/station-board.png')
+    for name in gen.PEOPLE:
+        cheer(name).save(f'{OUT}/passenger-{name}-cheer.png')
+    gen.MOTIFS.update(EXTRA_MOTIFS)
+    for m in EXTRA_MOTIFS:
+        gen.stamp(m, 'stamp-red', seed=31).save(f'{OUT}/stamp-{m}.png')
+
+
 if __name__ == '__main__':
     for t in THEMES:
         col = theme_col(t)
         sky(t).save(f'{OUT}/sky-{t}.png')
         track_bed(col).save(f'{OUT}/trackbed-{t}.png')
-        platform(col).save(f'{OUT}/platform-{t}.png')
+        platform(col, t).save(f'{OUT}/platform-{t}.png')
         ground(col).save(f'{OUT}/ground-{t}.png')
-        deep_ground(col).save(f'{OUT}/deep-{t}.png')
         platform_end(col).save(f'{OUT}/platform-end-{t}.png')
     stop_mark(theme_col('day')).save(f'{OUT}/stop-mark.png')
     door_marker().save(f'{OUT}/door-marker.png')
