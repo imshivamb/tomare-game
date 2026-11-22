@@ -174,8 +174,9 @@ describe('comfort', () => {
 });
 
 describe('run multiplier', () => {
-  it('×1 → ×2 → ×3 for consecutive GREAT-or-better stops', () => {
-    expect(multipliers(['PERFECT', 'GREAT', 'PERFECT'])).toEqual([1, 2, 3, 3]);
+  it('×1 → ×5 for consecutive GREAT-or-better stops, capped at ×5', () => {
+    expect(multipliers(['PERFECT', 'GREAT', 'PERFECT'])).toEqual([1, 2, 3, 4]);
+    expect(multipliers(['PERFECT', 'GREAT', 'PERFECT', 'GREAT', 'PERFECT', 'PERFECT'])).toEqual([1, 2, 3, 4, 5, 5, 5]);
   });
   it('anything worse breaks it', () => {
     expect(multipliers(['GREAT', 'GOOD', 'PERFECT'])).toEqual([1, 2, 1, 2]);

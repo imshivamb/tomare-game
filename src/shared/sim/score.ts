@@ -38,7 +38,7 @@ export const SCORE = {
   /** Near-miss call-outs ("4 cm off PERFECT") only when this close. */
   nearMissCm: 10,
   nearMissS: 1.5,
-  maxMultiplier: 3,
+  maxMultiplier: 5,
 } as const;
 
 export type Fail = 'overrun' | 'short';

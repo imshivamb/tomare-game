@@ -91,10 +91,10 @@ describe('run bests and grade', () => {
   });
 
   it('grades S / A / B / C', () => {
-    expect(runGrade(7000)).toBe('S');
-    expect(runGrade(4500)).toBe('A');
-    expect(runGrade(2100)).toBe('B');
-    expect(runGrade(900)).toBe('C');
+    expect(runGrade(16000)).toBe('S');
+    expect(runGrade(12000)).toBe('A');
+    expect(runGrade(6000)).toBe('B');
+    expect(runGrade(4900)).toBe('C');
   });
 
   it('builds a spoiler-free scorecard', () => {

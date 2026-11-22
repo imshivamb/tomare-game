@@ -124,9 +124,9 @@ export function recordRun(h: RunHistory, total: number): RunHistory {
   };
 }
 
-/** Run grade from the total (max ≈ 7,200 with ×1/×2/×3 on three perfect, smooth stops). */
+/** Run grade from the total. Five perfect, smooth stops at ×1…×5 make about 18,000. */
 export type Grade = 'S' | 'A' | 'B' | 'C';
-export const GRADE_AT: Record<Exclude<Grade, 'C'>, number> = { S: 6000, A: 4000, B: 2000 };
+export const GRADE_AT: Record<Exclude<Grade, 'C'>, number> = { S: 15000, A: 10000, B: 5000 };
 
 export function runGrade(total: number): Grade {
   if (total >= GRADE_AT.S) return 'S';
