@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
 import { context } from '@devvit/web/server';
 import { createDailyPost } from '../core/post';
-import { ensureRoutes, resetDaily, resetStamps, utcDay } from '../core/daily';
+import { ensureRoutes, formatStats, resetDaily, resetStamps, stampStats, utcDay } from '../core/daily';
 import { store } from '../store';
 
 export const menu = new Hono();
@@ -64,4 +64,27 @@ menu.post('/reset-stamps', async (c) => {
   if (!userId) return c.json<UiResponse>({ showToast: 'Log in first' }, 200);
   await resetStamps(store, userId);
   return c.json<UiResponse>({ showToast: 'Tomare: your stamp book is empty. Reload the post.' }, 200);
+});
+
+/** Moderators: what share of counted daily stops reached ink, silver and gold (today and all time). */
+menu.post('/stamp-stats', async (c) => {
+  const day = utcDay(new Date());
+  const s = await stampStats(store, day);
+  return c.json<UiResponse>(
+    {
+      showForm: {
+        name: 'statsForm',
+        form: {
+          title: 'Tomare: stamp stats',
+          description: 'Counted daily stops by the stamp level they reached. Thresholds: src/shared/rules.ts.',
+          fields: [
+            { name: 'today', label: `Today (${day} UTC)`, type: 'paragraph', defaultValue: formatStats(s.today), disabled: true },
+            { name: 'all', label: 'All time', type: 'paragraph', defaultValue: formatStats(s.all), disabled: true },
+          ],
+          acceptLabel: 'OK',
+        },
+      },
+    },
+    200,
+  );
 });

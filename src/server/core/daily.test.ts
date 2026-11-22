@@ -5,6 +5,7 @@ import { runTotal } from '../../shared/sim/score';
 import {
   claimPostSlot,
   ensureRoutes,
+  formatStats,
   getLeaderboard,
   getPostId,
   getRoute,
@@ -19,6 +20,7 @@ import {
   resetDaily,
   resetStamps,
   setPostId,
+  stampStats,
   submitStop,
   type Store,
 } from './daily';
@@ -43,6 +45,13 @@ function fakeStore(): Store & { z: Map<string, Map<string, number>> } {
       for (const [f, s] of Object.entries(v)) m.set(f, s);
       h.set(k, m);
       return Object.keys(v).length;
+    },
+    hIncrBy: async (k, f, by) => {
+      const m = h.get(k) ?? new Map<string, string>();
+      const n = Number(m.get(f) ?? 0) + by;
+      m.set(f, String(n));
+      h.set(k, m);
+      return n;
     },
     del: async (...ks) => {
       for (const k of ks) {
@@ -101,14 +110,14 @@ describe('routes in Redis', () => {
 });
 
 describe('daily run on the server', () => {
-  it('a GREAT-or-better counted stop saves its result and the stamp', async () => {
+  it('a counted stop saves its result and the stamp at its level', async () => {
     const store = fakeStore();
     const r = await submitStop(store, { ...user, index: 0, log: ideal(0) });
     const id = route.stops[0]?.id ?? '';
     expect(r?.counted).toBe(true);
-    expect(['PERFECT', 'GREAT']).toContain(r?.score.tier);
-    expect(r?.stamp).toEqual({ stationId: id, isNew: true });
-    expect((await loadStamps(store, user.userId)).stamps[id]?.count).toBe(1);
+    expect(r?.score.level).toBe('gold');
+    expect(r?.stamp).toEqual({ stationId: id, level: 'gold', isNew: true, upgraded: false });
+    expect((await loadStamps(store, user.userId)).stamps[id]).toEqual({ level: 'gold', count: 1 });
     expect((await loadDailyStops(store, DAY, user.userId, 5))[0]?.tier).toBe(r?.score.tier);
   });
 
@@ -137,6 +146,23 @@ describe('daily run on the server', () => {
     expect(r?.score.tier).toBe('MISS');
   });
 
+  it('a better daily stop on a later day upgrades the stamp; a worse one keeps it', async () => {
+    const store = fakeStore();
+    const id = route.stops[0]?.id ?? '';
+    await store.hSet(`stamps:${user.userId}`, { [id]: JSON.stringify({ level: 'ink', count: 1 }) });
+    const up = await submitStop(store, { ...user, index: 0, log: ideal(0) });
+    expect(up?.stamp).toEqual({ stationId: id, level: 'gold', isNew: false, upgraded: true });
+    await resetDaily(store, DAY, user.userId, user.username);
+    await submitStop(store, { ...user, index: 0, log: [] });
+    expect((await loadStamps(store, user.userId)).stamps[id]).toEqual({ level: 'gold', count: 2 });
+  });
+
+  it('old stamps load as levels', async () => {
+    const store = fakeStore();
+    await store.hSet(`stamps:${user.userId}`, { a: JSON.stringify({ count: 3, best: 'PERFECT' }), b: 'junk' });
+    expect((await loadStamps(store, user.userId)).stamps).toEqual({ a: { level: 'gold', count: 3 } });
+  });
+
   it('the last stop puts the run total (×1…×5) on the leaderboard and starts the streak', async () => {
     const store = fakeStore();
     const rs = await fullRun(store);
@@ -163,7 +189,7 @@ describe('daily run on the server', () => {
     await submitStop(store, { ...user, index: 0, log: ideal(0) });
     await resetDaily(store, DAY, user.userId, user.username);
     const r = await submitStop(store, { ...user, index: 0, log: ideal(0) });
-    expect(r).toMatchObject({ counted: true, stamp: { isNew: false } });
+    expect(r).toMatchObject({ counted: true, stamp: { isNew: false, upgraded: false } });
     await resetStamps(store, user.userId);
     expect((await loadStamps(store, user.userId)).stamps).toEqual({});
   });
@@ -182,6 +208,31 @@ describe('streaks on the server', () => {
     expect(last?.streak).toMatchObject({ current: 3, best: 3, milestone: 3 });
     expect((await loadStreak(store, user.userId)).lastDay).toBe(addDays(DAY, 2));
   }, 30000);
+});
+
+describe('stamp stats', () => {
+  it('every counted daily stop is logged with its distance, timing and level, and counted by level', async () => {
+    const store = fakeStore();
+    await fullRun(store); // five ideal (gold) stops
+    const other = { ...user, userId: 't2_b', username: 'b' };
+    await submitStop(store, { ...other, index: 0, log: [] }); // MISS: none
+    await submitStop(store, { ...other, index: 0, log: ideal(0) }); // practice: not logged
+    const s = await stampStats(store, DAY);
+    expect(s.today).toEqual({ total: 6, none: 1, ink: 0, silver: 0, gold: 5 });
+    expect(s.all).toEqual(s.today);
+    const log = await store.hGetAll(`stoplog:${DAY}`);
+    expect(Object.keys(log).sort()).toEqual([...[0, 1, 2, 3, 4].map((i) => `t2_test:${i}`), 't2_b:0'].sort());
+    expect(JSON.parse(log['t2_b:0'] ?? '{}')).toMatchObject({ station: route.stops[0]?.id, tier: 'MISS', level: null });
+    expect(JSON.parse(log['t2_test:0'] ?? '{}')).toMatchObject({ level: 'gold', cm: expect.any(Number), lateS: expect.any(Number) });
+  });
+
+  it('shows shares of each level, at least and exactly, against the targets', () => {
+    expect(formatStats({ total: 0, none: 0, ink: 0, silver: 0, gold: 0 })).toBe('No daily stops yet.');
+    expect(formatStats({ total: 100, none: 45, ink: 30, silver: 18, gold: 7 })).toBe(
+      '100 daily stops: ink or better 55% (target 50–60), silver or better 25% (20–30), gold 7% (5–10). ' +
+        'Exactly: none 45%, ink 30%, silver 18%, gold 7%.',
+    );
+  });
 });
 
 describe('leaderboard', () => {

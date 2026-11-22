@@ -16,3 +16,6 @@ forms.post('/route-submit', async (c) => {
     .join(', ');
   return c.json<UiResponse>({ showToast: `${body.regenerate ? 'Regenerated. ' : ''}${r.title}: ${stops}` }, 200);
 });
+
+/** The stamp stats form is read-only: OK just closes it. */
+forms.post('/stats-ok', (c) => c.json<UiResponse>({}, 200));

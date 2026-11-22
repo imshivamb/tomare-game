@@ -37,6 +37,16 @@
         "endpoint": "/internal/menu/route-preview"
       },
       {
+        "label": "Tomare: stamp stats",
+        "description": "What % of daily stops earned ink, silver and gold",
+        "location": [
+          "subreddit",
+          "post"
+        ],
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/stamp-stats"
+      },
+      {
         "label": "Tomare: reset my daily run (dev)",
         "description": "Play today's scored run again",
         "location": [
@@ -59,7 +69,8 @@
     ]
   },
   "forms": {
-    "routeForm": "/internal/form/route-submit"
+    "routeForm": "/internal/form/route-submit",
+    "statsForm": "/internal/form/stats-ok"
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"

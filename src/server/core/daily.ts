@@ -14,7 +14,8 @@ import { addDays, generateRoute, type DailyRoute } from '../../shared/route-gen'
 import type { InputLog } from '../../shared/sim/replay';
 import { validateLog } from '../../shared/sim/replay';
 import { multipliers, TIERS } from '../../shared/sim/score';
-import { addStamp, emptyStampBook, type StampBook } from '../../shared/stamps';
+import { LEVELS, RULES, type Level } from '../../shared/rules';
+import { addStamp, emptyStampBook, parseStampEntry, type StampBook } from '../../shared/stamps';
 import {
   emptyStreak,
   liveStreak,
@@ -27,7 +28,10 @@ import {
  * Daily run storage. Keys:
  *   route:{day}           DailyRoute JSON (generated ahead, regenerable by moderators)
  *   daily:{day}:{userId}  hash, field = stop index, value = DailyStop JSON (expires after 3 days)
- *   stamps:{userId}       hash, field = station id, value = { count, best } JSON
+ *   stamps:{userId}       hash, field = station id, value = { level, count } JSON
+ *   stats:stops           hash: counters of all counted daily stops (total, none, ink, silver, gold)
+ *   stats:stops:{day}     the same for one day
+ *   stoplog:{day}         hash, field = userId:index, value = { station, cm, lateS, tier, level } JSON
  *   bests:{userId}        hash, field = stopKey, value = StopHistory JSON (+ simVersion)
  *   streak:{userId}       StreakState JSON
  *   lb:{day}              sorted set, member = username, score = run total (finished daily runs)
@@ -40,6 +44,7 @@ export type Store = {
   set(key: string, value: string, opts?: { nx?: boolean }): Promise<unknown>;
   hGetAll(key: string): Promise<Record<string, string>>;
   hSet(key: string, values: Record<string, string>): Promise<number>;
+  hIncrBy(key: string, field: string, by: number): Promise<number>;
   del(...keys: string[]): Promise<void>;
   expire(key: string, seconds: number): Promise<void>;
   zAdd(key: string, ...members: { member: string; score: number }[]): Promise<number>;
@@ -62,6 +67,10 @@ const streakKey = (userId: string) => `streak:${userId}`;
 const lbKey = (day: string) => `lb:${day}`;
 const postKey = (day: string) => `post:${day}`;
 const userKey = (userId: string) => `user:${userId}`;
+const STATS_KEY = 'stats:stops';
+const statsDayKey = (day: string) => `stats:stops:${day}`;
+const stopLogKey = (day: string) => `stoplog:${day}`;
+const STATS_TTL_S = 60 * 24 * 3600;
 
 export function utcDay(now: Date): string {
   return now.toISOString().slice(0, 10);
@@ -130,11 +139,8 @@ export async function loadStamps(store: Store, userId: string): Promise<StampBoo
   const h = await store.hGetAll(stampsKey(userId));
   const book = emptyStampBook();
   for (const [id, raw] of Object.entries(h)) {
-    const v = parseJson(raw);
-    if (typeof v === 'object' && v !== null && 'count' in v && 'best' in v) {
-      const { count, best } = v;
-      if (typeof count === 'number' && (best === 'PERFECT' || best === 'GREAT')) book.stamps[id] = { count, best };
-    }
+    const e = parseStampEntry(parseJson(raw));
+    if (e) book.stamps[id] = e;
   }
   return book;
 }
@@ -177,7 +183,8 @@ export async function loadBests(store: Store, userId: string, keys: string[]): P
 /**
  * Score a finished attempt from its input log. Every attempt updates your personal best for that
  * stop. It counts for the daily run only if it is the next uncounted stop of today's route; then
- * its result is saved, a GREAT or better adds the station's stamp, and the last stop puts the run
+ * its result is saved and logged for the stamp stats, a level (ink, silver, gold) adds to the
+ * station's stamp and upgrades it if better, and the last stop puts the run
  * total on the day's leaderboard and extends the streak.
  */
 export async function submitStop(
@@ -204,12 +211,20 @@ export async function submitStop(
   await store.hSet(key, { [String(a.index)]: JSON.stringify(toDailyStop(score)) });
   await store.expire(key, DAILY_TTL_S);
 
+  await logDailyStop(store, a.day, `${a.userId}:${a.index}`, {
+    station: def.id,
+    cm: score.offsetCm,
+    lateS: score.lateS,
+    tier: score.tier,
+    level: score.level,
+  });
+
   let stamp: SubmitResponse['stamp'] = null;
-  const st = addStamp(stamps, def.id, score.tier);
-  if (st.earned) {
+  const st = addStamp(stamps, def.id, score.level);
+  if (st.level) {
     stamps = st.book;
     await store.hSet(stampsKey(a.userId), { [def.id]: JSON.stringify(st.book.stamps[def.id]) });
-    stamp = { stationId: def.id, isNew: st.isNew };
+    stamp = { stationId: def.id, level: st.level, isNew: st.isNew, upgraded: st.upgraded };
   }
 
   let leaderboardTotal: number | null = null;
@@ -229,6 +244,52 @@ export async function submitStop(
 export function dailyTotal(stops: readonly (DailyStop | null)[]): number {
   const mults = multipliers(stops.map((s) => (s ? s.tier : null)));
   return stops.reduce((sum, s, i) => sum + (s ? s.points * (mults[i] ?? 1) : 0), 0);
+}
+
+// ---------------------------------------------------------------- stamp stats
+
+type StopLog = { station: string; cm: number; lateS: number; tier: string; level: Level | null };
+
+/** Every counted daily stop: its result in the day's log, and the level counters (all time and per day). */
+async function logDailyStop(store: Store, day: string, field: string, e: StopLog): Promise<void> {
+  await store.hSet(stopLogKey(day), { [field]: JSON.stringify(e) });
+  await store.expire(stopLogKey(day), STATS_TTL_S);
+  for (const k of [STATS_KEY, statsDayKey(day)]) {
+    await store.hIncrBy(k, 'total', 1);
+    await store.hIncrBy(k, e.level ?? 'none', 1);
+  }
+  await store.expire(statsDayKey(day), STATS_TTL_S);
+}
+
+export type LevelCounts = { total: number; none: number } & Record<Level, number>;
+export type StampStats = { all: LevelCounts; today: LevelCounts };
+
+async function readCounts(store: Store, key: string): Promise<LevelCounts> {
+  const h = await store.hGetAll(key);
+  const n = (f: string) => Number(h[f] ?? 0) || 0;
+  return { total: n('total'), none: n('none'), ink: n('ink'), silver: n('silver'), gold: n('gold') };
+}
+
+export async function stampStats(store: Store, day: string): Promise<StampStats> {
+  return { all: await readCounts(store, STATS_KEY), today: await readCounts(store, statsDayKey(day)) };
+}
+
+/**
+ * "214 daily stops: ink or better 54% (target 50–60), silver or better 23% (20–30), gold 6% (5–10).
+ * Exactly: none 46%, ink 31%, silver 17%, gold 6%."
+ */
+export function formatStats(c: LevelCounts): string {
+  if (c.total === 0) return 'No daily stops yet.';
+  const pct = (x: number) => `${Math.round((100 * x) / c.total)}%`;
+  const atLeast = (l: Level) => LEVELS.slice(LEVELS.indexOf(l)).reduce((sum, x) => sum + c[x], 0);
+  const t = (l: Level) => `${RULES.target[l][0]}–${RULES.target[l][1]}`;
+  return (
+    `${c.total} daily ${c.total === 1 ? 'stop' : 'stops'}: ` +
+    `ink or better ${pct(atLeast('ink'))} (target ${t('ink')}), ` +
+    `silver or better ${pct(atLeast('silver'))} (${t('silver')}), ` +
+    `gold ${pct(c.gold)} (${t('gold')}). ` +
+    `Exactly: none ${pct(c.none)}, ink ${pct(c.ink)}, silver ${pct(c.silver)}, gold ${pct(c.gold)}.`
+  );
 }
 
 // ---------------------------------------------------------------- leaderboard

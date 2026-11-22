@@ -7,6 +7,7 @@ export const store: Store = {
   set: (k, v, o) => redis.set(k, v, o?.nx ? { nx: true } : undefined),
   hGetAll: (k) => redis.hGetAll(k),
   hSet: (k, v) => redis.hSet(k, v),
+  hIncrBy: (k, f, n) => redis.hIncrBy(k, f, n),
   del: (...ks) => redis.del(...ks),
   expire: (k, s) => redis.expire(k, s),
   zAdd: (k, ...ms) => redis.zAdd(k, ...ms),
