@@ -294,20 +294,26 @@ export function formatStats(c: LevelCounts): string {
 
 // ---------------------------------------------------------------- leaderboard
 
-function row(rank: number, username: string, total: number): LeaderRow {
-  return { rank, username, total, grade: runGrade(total) };
+function row(rank: number, username: string, total: number, stops: number): LeaderRow {
+  return { rank, username, total, grade: runGrade(total, stops) };
 }
 
 /** Today's top 10 and your rank (1 = best; ties share a rank). */
-export async function getLeaderboard(store: Store, day: string, number: number, username: string | null): Promise<Leaderboard> {
+export async function getLeaderboard(
+  store: Store,
+  day: string,
+  number: number,
+  username: string | null,
+  stops = 5,
+): Promise<Leaderboard> {
   const key = lbKey(day);
   const top = await store.zTop(key, 10);
   const rows: LeaderRow[] = [];
-  for (const m of top) rows.push(row(1 + (await store.zCountAbove(key, m.score)), m.member, m.score));
+  for (const m of top) rows.push(row(1 + (await store.zCountAbove(key, m.score)), m.member, m.score, stops));
   let you: LeaderRow | null = null;
   if (username) {
     const s = await store.zScore(key, username);
-    if (s !== undefined) you = row(1 + (await store.zCountAbove(key, s)), username, s);
+    if (s !== undefined) you = row(1 + (await store.zCountAbove(key, s)), username, s, stops);
   }
   return { day, number, top: rows, you, players: await store.zCard(key) };
 }

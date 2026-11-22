@@ -1,9 +1,11 @@
+import { ROUTE_OVERRIDES, type RouteOverride } from './route-overrides';
 import type { StopDef } from './sim/stop';
-import { YAMANOTE, type Station } from './stations';
+import { station, YAMANOTE, type Station } from './stations';
 
 /**
  * The daily route: a 5-station stretch of the Yamanote loop, in loop order, the same for everyone,
  * seeded from the UTC date (plus an optional salt a moderator can bump to regenerate a day).
+ * Key days use a hand-picked stretch instead (src/shared/route-overrides.ts; overrides win).
  * Pure and deterministic: integer hashing only, no clock, no Math.random.
  */
 
@@ -11,7 +13,7 @@ export const ROUTE_LENGTH = 5;
 /** Day #1. */
 export const EPOCH_DAY = '2026-11-09';
 
-export type DayCondition = 'Clear' | 'Rain' | 'Rush hour' | 'Express';
+export type DayCondition = 'Clear' | 'Rain' | 'Rush hour' | 'Express' | 'Night';
 
 export type DailyRoute = {
   /** UTC day, YYYY-MM-DD. */
@@ -23,6 +25,10 @@ export type DailyRoute = {
   condition: DayCondition;
   /** "Tomare! #14 · Shibuya → Shinjuku · Rain" */
   title: string;
+  /** A night-themed day: the scene is lit at night whatever the player's clock (rain still wins). */
+  lighting?: 'night';
+  /** Set when the day is a hand-picked stretch. */
+  featured?: boolean;
 };
 
 /** Days since 1970-01-01 for a YYYY-MM-DD string (civil calendar, integer maths). */
@@ -84,7 +90,95 @@ function rushChance(st: Station): number {
 
 export const EXPRESS_KMH = 52;
 
+type Rand = () => number;
+
+function rollStop(st: Station, r: Rand, o: { wet: boolean; rush: boolean | null; express: boolean | null }): StopDef {
+  const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
+  // The order of r() calls is the generator's contract: changing it changes every day's route.
+  const wet = o.wet;
+  const rush = !wet && (o.rush ?? r() < rushChance(st));
+  const g = r();
+  const gradientPermil = g < 0.25 ? -int(5, 9) : g < 0.45 ? int(2, 5) : 0;
+  const expressRoll = r() < 0.2;
+  const express = !wet && (o.express ?? expressRoll); // no express entry onto wet rails
+  return {
+    id: st.id,
+    name: st.name,
+    nameJa: st.kanji,
+    modifier: wet ? 'wet' : rush ? 'rush' : 'normal',
+    gradientPermil,
+    entrySpeedKmh: express ? EXPRESS_KMH : int(36, 42),
+    cruiseS: int(5, 7) / 2,
+    platformLengthM: int(9, 12) * 10,
+    overrunLimitM: wet ? int(5, 8) : int(6, 12),
+  };
+}
+
+/** The condition a set of rolled stops adds up to. */
+function conditionOf(stops: StopDef[]): DayCondition {
+  // Rain only counts as the day's weather when it was actually rolled onto a stop.
+  if (stops.some((s) => s.modifier === 'wet')) return 'Rain';
+  if (stops.filter((s) => s.modifier === 'rush').length >= 2) return 'Rush hour';
+  if (stops.some((s) => s.entrySpeedKmh >= EXPRESS_KMH)) return 'Express';
+  return 'Clear';
+}
+
+function titled(day: string, salt: number, stops: StopDef[], condition: DayCondition): DailyRoute {
+  const number = dayNumber(day);
+  const first = stops[0]?.name ?? '';
+  const last = stops[stops.length - 1]?.name ?? '';
+  return { day, number, salt, stops, condition, title: `Tomare! #${number} · ${first} → ${last} · ${condition}` };
+}
+
+/**
+ * The stations from one to another along the loop, in travel order: the way that passes `via`
+ * if given, otherwise the shorter way round.
+ */
+export function stretch(from: string, to: string, via?: string): Station[] {
+  const a = station(from);
+  const b = station(to);
+  if (!a || !b) throw new Error(`unknown station ${a ? to : from}`);
+  const n = YAMANOTE.length;
+  const walk = (dir: 1 | -1) => {
+    const out: Station[] = [];
+    for (let i = a.index; ; i = (i + dir + n) % n) {
+      const st = YAMANOTE[i];
+      if (st) out.push(st);
+      if (i === b.index) return out;
+    }
+  };
+  const fwd = walk(1);
+  const back = walk(-1);
+  if (via) return fwd.some((s) => s.id === via) ? fwd : back;
+  return fwd.length <= back.length ? fwd : back;
+}
+
+/** A hand-picked day: its stretch, with the stop modifiers rolled to fit the chosen condition. */
+function overrideRoute(day: string, salt: number, o: RouteOverride): DailyRoute {
+  const r = rng(`tomare:${day}:${salt}:featured`);
+  const stations = stretch(o.from, o.to, o.via);
+  const c = o.condition;
+  let stops: StopDef[];
+  if (c === undefined) {
+    const rainy = r() < 0.3;
+    stops = stations.map((st) => rollStop(st, r, { wet: rainy && r() < 0.6, rush: null, express: null }));
+  } else {
+    stops = stations.map((st, i) =>
+      rollStop(st, r, {
+        wet: c === 'Rain',
+        rush: c === 'Rush hour' ? true : c === 'Clear' || c === 'Express' ? false : null,
+        express: c === 'Express' ? i % 2 === 0 : c === 'Clear' || c === 'Rush hour' ? false : null,
+      }),
+    );
+  }
+  const condition: DayCondition = c ?? conditionOf(stops);
+  const route = titled(day, salt, stops, condition);
+  return { ...route, featured: true, ...(c === 'Night' ? { lighting: 'night' as const } : {}) };
+}
+
 export function generateRoute(day: string, salt = 0): DailyRoute {
+  const o = ROUTE_OVERRIDES[day];
+  if (o) return overrideRoute(day, salt, o);
   const r = rng(`tomare:${day}:${salt}`);
   const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
   const n = YAMANOTE.length;
@@ -93,37 +187,6 @@ export function generateRoute(day: string, salt = 0): DailyRoute {
   const stations = Array.from({ length: ROUTE_LENGTH }, (_, i) => YAMANOTE[(start + i) % n]).filter(
     (s): s is Station => s !== undefined,
   );
-
-  const stops: StopDef[] = stations.map((st) => {
-    const wet = rainy && r() < 0.6;
-    const rush = !wet && r() < rushChance(st);
-    const g = r();
-    const gradientPermil = g < 0.25 ? -int(5, 9) : g < 0.45 ? int(2, 5) : 0;
-    const express = r() < 0.2 && !wet; // no express entry onto wet rails
-    return {
-      id: st.id,
-      name: st.name,
-      nameJa: st.kanji,
-      modifier: wet ? 'wet' : rush ? 'rush' : 'normal',
-      gradientPermil,
-      entrySpeedKmh: express ? EXPRESS_KMH : int(36, 42),
-      cruiseS: int(5, 7) / 2,
-      platformLengthM: int(9, 12) * 10,
-      overrunLimitM: wet ? int(5, 8) : int(6, 12),
-    };
-  });
-  // Rain only counts as the day's weather when it was actually rolled onto a stop.
-  const wetStops = stops.filter((s) => s.modifier === 'wet').length;
-  const condition: DayCondition =
-    wetStops > 0
-      ? 'Rain'
-      : stops.filter((s) => s.modifier === 'rush').length >= 2
-        ? 'Rush hour'
-        : stops.some((s) => s.entrySpeedKmh >= EXPRESS_KMH)
-          ? 'Express'
-          : 'Clear';
-  const number = dayNumber(day);
-  const first = stops[0]?.name ?? '';
-  const last = stops[stops.length - 1]?.name ?? '';
-  return { day, number, salt, stops, condition, title: `Tomare! #${number} · ${first} → ${last} · ${condition}` };
+  const stops = stations.map((st) => rollStop(st, r, { wet: rainy && r() < 0.6, rush: null, express: null }));
+  return titled(day, salt, stops, conditionOf(stops));
 }

@@ -213,7 +213,7 @@ export class Drive extends Scene {
       stops: this.run.results.map((score, i) => ({ stop: this.run.stop(i), score })),
       run: total,
       peakMult: this.run.peakMult(),
-      grade: runGrade(total.total),
+      grade: runGrade(total.total, this.run.count),
       compare: this.lastRunCompare,
     });
     if (this.lastRunCompare?.newBest) this.sfx.newBest();
@@ -911,13 +911,14 @@ export class Drive extends Scene {
     else show(null);
   }
 
-  /** Cosmetic lighting: rain from the route's weather, otherwise the player's local clock
-   * (night 18:00–06:00). `?theme=` or the dev toggle force one. Never touches the sim. */
+  /** Cosmetic lighting: rain from the route's weather, night on a night-themed day, otherwise the
+   * player's local clock (night 18:00–06:00). `?theme=` or the dev toggle force one. Never touches the sim. */
   private lighting(): Theme {
     if (THEME_OVERRIDE) return THEME_OVERRIDE;
     const dev = lightOverride();
     if (dev !== 'auto') return dev;
     if (this.stop.modifier === 'wet') return 'rain';
+    if (this.run.route?.lighting === 'night') return 'night'; // a night-themed day
     return isNightHour(new Date().getHours()) ? 'night' : 'day';
   }
 }

@@ -1,5 +1,5 @@
 import type { InputLog } from './sim/replay';
-import type { StopScore, Tier } from './sim/score';
+import { SCORE, type StopScore, type Tier } from './sim/score';
 
 /**
  * Personal bests and the "how did that compare" lines. Pure: storage lives in the client
@@ -124,14 +124,24 @@ export function recordRun(h: RunHistory, total: number): RunHistory {
   };
 }
 
-/** Run grade from the total. Five perfect, smooth stops at ×1…×5 make about 18,000. */
+/** Run grade from the total. Five perfect, smooth stops at ×1…×5 make about 18,000; these
+ * thresholds are for five stops and scale with the route's length. */
 export type Grade = 'S' | 'A' | 'B' | 'C';
 export const GRADE_AT: Record<Exclude<Grade, 'C'>, number> = { S: 15000, A: 10000, B: 5000 };
 
-export function runGrade(total: number): Grade {
-  if (total >= GRADE_AT.S) return 'S';
-  if (total >= GRADE_AT.A) return 'A';
-  if (total >= GRADE_AT.B) return 'B';
+/** How a route of n stops compares with five: the sum of the multipliers a perfect run stacks
+ * (×1 … ×5, then ×5), over five stops' 15. A 4-stop day is 10/15, a 7-stop day 25/15. */
+export function gradeScale(stops: number): number {
+  let m = 0;
+  for (let i = 1; i <= stops; i++) m += Math.min(i, SCORE.maxMultiplier);
+  return m / 15;
+}
+
+export function runGrade(total: number, stops = 5): Grade {
+  const k = gradeScale(stops);
+  if (total >= GRADE_AT.S * k) return 'S';
+  if (total >= GRADE_AT.A * k) return 'A';
+  if (total >= GRADE_AT.B * k) return 'B';
   return 'C';
 }
 
@@ -152,5 +162,5 @@ export function scorecard(line: string, stops: (StopScore | null)[], total: numb
     if (s.fails.includes('short')) return `${sq} SHORT ${signed}`;
     return `${sq} ${signed}`;
   });
-  return `Tomare! · ${line}\n${cells.join(' ')}\n${total} pts · ${runGrade(total)}`;
+  return `Tomare! · ${line}\n${cells.join(' ')}\n${total} pts · ${runGrade(total, stops.length)}`;
 }

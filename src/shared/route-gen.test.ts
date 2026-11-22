@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dayNumber, dayOrdinal, dayFromOrdinal, generateRoute, ROUTE_LENGTH } from './route-gen';
+import { addDays, dayNumber, dayOrdinal, dayFromOrdinal, generateRoute, ROUTE_LENGTH, stretch } from './route-gen';
+import { ICONIC, ROUTE_OVERRIDES } from './route-overrides';
 import { idealDrive } from './sim/ideal';
 import { resolveStop } from './sim/route';
 import { runLog } from './sim/replay';
@@ -30,6 +31,7 @@ describe('daily route generation', () => {
   it('is 5 consecutive stations in loop order, wrapping round the loop', () => {
     for (let i = 0; i < 60; i++) {
       const r = generateRoute(addDays('2026-11-22', i));
+      if (r.featured) continue;
       expect(r.stops).toHaveLength(ROUTE_LENGTH);
       r.stops.forEach((s, k) => {
         const prev = r.stops[k - 1];
@@ -70,4 +72,85 @@ describe('daily route generation', () => {
       }
     }
   }, 60000);
+});
+
+const ids = (day: string) => generateRoute(day).stops.map((s) => s.id);
+const days = (from: string, n: number) => Array.from({ length: n }, (_, i) => addDays(from, i));
+
+describe('hand-picked routes for key days', () => {
+  it('a stretch runs along the loop the short way, or through `via`', () => {
+    expect(stretch('shibuya', 'shinjuku').map((s) => s.id)).toEqual(['shibuya', 'harajuku', 'yoyogi', 'shinjuku']);
+    expect(stretch('tokyo', 'ueno', 'akihabara').map((s) => s.id)).toEqual([
+      'tokyo',
+      'kanda',
+      'akihabara',
+      'okachimachi',
+      'ueno',
+    ]);
+    expect(stretch('shinagawa', 'tokyo', 'hamamatsucho')).toHaveLength(7);
+    // consecutive stations either way round
+    for (const o of Object.values(ROUTE_OVERRIDES)) {
+      const st = stretch(o.from, o.to, o.via);
+      st.slice(1).forEach((s, k) => expect([st[k]?.next, st[k]?.prev]).toContain(s.id));
+    }
+  });
+
+  it('Dec 1–8 rotate the four famous stretches', () => {
+    const want = [
+      ['shibuya', 'shinjuku'],
+      ['tokyo', 'ueno'],
+      ['harajuku', 'ikebukuro'],
+      ['shinagawa', 'shibuya'],
+    ];
+    days('2026-12-01', 8).forEach((d, i) => {
+      const r = generateRoute(d);
+      const [from, to] = want[i % 4] ?? [];
+      expect([r.stops[0]?.id, r.stops[r.stops.length - 1]?.id], d).toEqual([from, to]);
+      expect(r.featured).toBe(true);
+    });
+    expect(ids('2026-12-02')).toContain('akihabara');
+    expect(generateRoute('2026-12-01').title).toBe('Tomare! #23 · Shibuya → Shinjuku · Clear');
+  });
+
+  it('Dec 9–16: famous stretches with at least 2 iconic stations, one rain, one night, one rush hour', () => {
+    const week = days('2026-12-09', 8).map((d) => generateRoute(d));
+    for (const r of week) {
+      expect(r.featured, r.day).toBe(true);
+      expect(r.stops.filter((s) => ICONIC.has(s.id)).length, r.title).toBeGreaterThanOrEqual(2);
+    }
+    const cond = week.map((r) => r.condition);
+    expect(cond.filter((c) => c === 'Rain')).toHaveLength(1);
+    expect(cond.filter((c) => c === 'Night')).toHaveLength(1);
+    expect(cond.filter((c) => c === 'Rush hour')).toHaveLength(1);
+    expect(new Set(cond).size).toBeGreaterThanOrEqual(4);
+    const rain = week.find((r) => r.condition === 'Rain');
+    expect(rain?.stops.every((s) => s.modifier === 'wet')).toBe(true);
+    const rush = week.find((r) => r.condition === 'Rush hour');
+    expect(rush?.stops.every((s) => s.modifier === 'rush')).toBe(true);
+    expect(week.find((r) => r.condition === 'Night')?.lighting).toBe('night');
+    expect(week.filter((r) => r.lighting === 'night')).toHaveLength(1);
+  });
+
+  it('overrides win; the days around them stay generated; regenerating keeps the stretch', () => {
+    expect(generateRoute('2026-11-30').featured).toBeUndefined();
+    expect(generateRoute('2026-11-30').stops).toHaveLength(ROUTE_LENGTH);
+    expect(generateRoute('2026-12-17').featured).toBeUndefined();
+    const a = generateRoute('2026-12-03');
+    const b = generateRoute('2026-12-03', 1);
+    expect(b.stops.map((s) => s.id)).toEqual(a.stops.map((s) => s.id));
+    expect(b.condition).toBe(a.condition);
+  });
+
+  it('every key-day stop is drivable: the ideal drive stops on time within 15 cm', () => {
+    for (const d of Object.keys(ROUTE_OVERRIDES)) {
+      for (const def of generateRoute(d).stops) {
+        const stop = resolveStop(def);
+        const s = scoreStop(runLog(stop.conditions, stop, idealDrive(stop.conditions, stop.markM).log), stop);
+        const what = `${d} ${def.id} ${def.modifier} ${def.gradientPermil}‰ ${def.entrySpeedKmh} km/h`;
+        expect(['PERFECT', 'GREAT'], what).toContain(s.tier);
+        expect(Math.abs(s.offsetCm), what).toBeLessThanOrEqual(15);
+        expect(s.lateS, what).toBe(0);
+      }
+    }
+  }, 120000);
 });

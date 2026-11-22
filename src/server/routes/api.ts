@@ -109,14 +109,14 @@ api.post('/daily/stop', async (c) => {
 api.get('/leaderboard', async (c) => {
   const day = utcDay(new Date());
   const route = await getRoute(store, day);
-  return c.json<Leaderboard>(await getLeaderboard(store, day, route.number, context.username ?? null));
+  return c.json<Leaderboard>(await getLeaderboard(store, day, route.number, context.username ?? null, route.stops.length));
 });
 
 /** Everything the splash's LED board shows, in one call. */
 api.get('/splash', async (c) => {
   const day = utcDay(new Date());
   const route = await getRoute(store, day);
-  const lb = await getLeaderboard(store, day, route.number, context.username ?? null);
+  const lb = await getLeaderboard(store, day, route.number, context.username ?? null, route.stops.length);
   const streak = context.userId ? await loadStreak(store, context.userId) : emptyStreak();
   return c.json<SplashState>({
     day,

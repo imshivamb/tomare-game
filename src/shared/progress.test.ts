@@ -5,6 +5,7 @@ import {
   emptyProgress,
   recordRun,
   recordStop,
+  gradeScale,
   runGrade,
   scorecard,
   type StopHistory,
@@ -97,6 +98,16 @@ describe('run bests and grade', () => {
     expect(runGrade(12000)).toBe('A');
     expect(runGrade(6000)).toBe('B');
     expect(runGrade(4900)).toBe('C');
+  });
+
+  it('grades scale with the route length: the same quality grades the same on 4 or 7 stops', () => {
+    expect(gradeScale(5)).toBe(1);
+    expect(gradeScale(4)).toBeCloseTo(10 / 15);
+    expect(gradeScale(7)).toBeCloseTo(25 / 15);
+    expect(runGrade(11000, 4)).toBe('S'); // 4 near-perfect stops at ×1…×4
+    expect(runGrade(16000, 7)).toBe('B'); // A needs 16,667 on 7 stops
+    expect(runGrade(17000, 7)).toBe('A');
+    expect(runGrade(26000, 7)).toBe('S');
   });
 
   it('builds a spoiler-free scorecard', () => {

@@ -910,6 +910,7 @@ button {
 /* Run result */
 .squares {
   display: flex;
+  flex-wrap: wrap; /* key days run 4 to 7 stops: a long one wraps onto a second row */
   justify-content: center;
   gap: var(--space-4);
   margin: var(--space-4) 0;
