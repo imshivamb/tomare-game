@@ -208,6 +208,7 @@ def strap():
 # ---------------- Stage 2: parallax layers, station structure, landmarks ----------------
 import random, zlib
 import landmarks
+import stamps_hand
 
 FAR_Y = 60      # far skyline strip: canvas y 60..177
 MID_Y = 96      # mid city strip: canvas y 96..177
@@ -299,30 +300,12 @@ def landmark(station, theme):
     return im, hero
 
 
-# Hand-drawn eki stamp motifs (gen.py / stations.py); every other station's motif is cut from
-# its landmark silhouette.
+# Eki stamp motifs drawn in gen.py / stations.py; every other station's is in stamps_hand.py.
 HAND_STAMPS = {
     'tokyo': 'tokyo-station', 'akihabara': 'akihabara-joystick', 'ueno': 'ueno-panda',
     'shibuya': 'shibuya-dog', 'harajuku': 'harajuku-torii', 'shinjuku': 'shinjuku-towers',
     'hamamatsucho': 'hamamatsucho-tower', 'yoyogi': 'yoyogi-ginkgo',
 }
-
-
-def motif_from(im, hero):
-    """A 20 x 20 one-ink motif: the landmark's hero box, scaled to fit, thresholded."""
-    a = im.crop(hero).split()[3]
-    w, h = a.size; k = 20 / max(w, h)
-    tw, th = max(1, round(w * k)), max(1, round(h * k))
-    small = a.resize((tw, th), Image.BOX)
-    rows = []
-    ox, oy = (20 - tw) // 2, 20 - th - (20 - th) // 2
-    for y in range(20):
-        r = ''
-        for x in range(20):
-            sx, sy = x - ox, y - oy
-            r += 'X' if 0 <= sx < tw and 0 <= sy < th and small.getpixel((sx, sy)) > 100 else '.'
-        rows.append(r)
-    return rows
 
 
 CANOPY_H = 15   # canvas y 111..125: roof, fascia, lamp
@@ -428,18 +411,14 @@ if __name__ == '__main__':
         pillar(t).save(f'{OUT}/pillar-{t}.png')
         foreground(t).save(f'{OUT}/fg-{t}.png')
         catenary_pole(t).save(f'{OUT}/pole-{t}.png')
-    heroes = {}
     for st in landmarks.LANDMARKS:
         for t in THEMES:
-            im, hero = landmark(st, t)
+            im, _ = landmark(st, t)
             im.save(f'{OUT}/landmark-{st}-{t}.png')
-            if t == 'day':
-                heroes[st] = (im, hero)
+    gen.MOTIFS.update(stamps_hand.MOTIFS)
     for i, st in enumerate(landmarks.LANDMARKS):
         if st in HAND_STAMPS:
             continue
-        im, hero = heroes[st]
-        gen.MOTIFS[st] = motif_from(im, hero)
         gen.stamp(st, 'stamp-red' if i % 2 == 0 else 'stamp-indigo', seed=40 + i).save(f'{OUT}/stamp-{st}.png')
     station_board().save(f'{OUT}/station-board.png')
     for name in gen.PEOPLE:

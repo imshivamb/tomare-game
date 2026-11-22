@@ -82,23 +82,38 @@ def tokyo(d, col, n, rnd):
 
 
 def kanda(d, col, n, rnd):
-    # brick viaduct arches with izakaya lanterns underneath, a vermilion shrine gate roof behind
+    # izakaya tucked into the brick viaduct arches: arched doorways, noren, red lanterns on the
+    # piers; Kanda Myojin's vermilion gate roof behind
     for x, top, w in ((140, 104, 40), (300, 110, 46)):
         block(d, x, top, x + w, G, col('mid-300'))
         windows(d, x + 3, top + 4, x + w - 3, G - 30, col('mid-300'), n, rnd)
     v = col('vermilion-500')
-    R(d, 214, 128, 266, 150, v)
-    R(d, 222, 132, 230, 150, shade(v, .75)); R(d, 250, 132, 258, 150, shade(v, .75))
+    R(d, 214, 128, 266, 146, v)
+    R(d, 222, 132, 230, 146, shade(v, .75)); R(d, 250, 132, 258, 146, shade(v, .75))
     gable_roof(d, 206, 274, 116, 12, col('ink-700'))
     gable_roof(d, 214, 266, 106, 10, col('ink-700'))
     brick = col('brick-500')
-    block(d, 110, 150, 370, G, brick, side=3)
-    for ax in range(118, 362, 30):
-        d.ellipse([ax, 156, ax + 22, 184], fill=shade(brick, .55))
-        R(d, ax + 3, 164, ax + 19, G, shade(brick, .55))
-        lantern(d, ax + 4, 160, col('cap-500'), n)
-        lantern(d, ax + 14, 160, col('cap-500'), n)
-        R(d, ax + 3, 168, ax + 19, 171, col('paper-100'))  # noren curtain
+    block(d, 110, 146, 370, G, brick, side=3)
+    R(d, 110, 146, 370, 148, shade(brick, .8))                 # deck lip
+    for y in range(152, G, 6):                                  # brick courses
+        R(d, 110, y, 370, y, shade(brick, .88))
+    inside = C['lamp-300'] if n else col('wood-700')
+    for ax in range(118, 356, 34):
+        # an arched doorway: a rectangle with a round top
+        d.pieslice([ax, 154, ax + 22, 176], 180, 360, fill=shade(brick, .5))
+        R(d, ax, 165, ax + 22, G, shade(brick, .5))
+        d.pieslice([ax + 2, 156, ax + 20, 174], 180, 360, fill=inside)
+        R(d, ax + 2, 165, ax + 20, G, inside)
+        R(d, ax + 2, 163, ax + 20, 167, col('stamp-indigo'))    # noren curtain
+        for k in range(ax + 7, ax + 20, 5):
+            R(d, k, 164, k, 167, shade(col('stamp-indigo'), .6))
+        R(d, ax + 4, 172, ax + 18, 173, col('wood-500'))        # counter
+        # a red lantern hanging on the pier between doorways
+        lx = ax + 26
+        if lx < 362:
+            R(d, lx + 1, 152, lx + 1, 154, col('ink-700'))
+            d.ellipse([lx - 2, 154, lx + 4, 163], fill=C['lamp-300'] if n else col('cap-500'))
+            R(d, lx - 1, 154, lx + 3, 154, col('ink-900')); R(d, lx - 1, 163, lx + 3, 163, col('ink-900'))
     return (206, 106, 274, G)
 
 
@@ -288,18 +303,33 @@ def otsuka(d, col, n, rnd):
 
 
 def ikebukuro(d, col, n, rnd):
-    # Sunshine 60: a tall slab over Sunshine City, and the owl statue at the station
-    for x, top, w in ((140, 128, 40), (300, 120, 50)):
+    # Sunshine 60 over Sunshine City; the Ikefukuro owl statue on its plinth by the station
+    for x, top, w in ((140, 128, 40), (290, 124, 34)):
         block(d, x, top, x + w, G, col('mid-300'))
         windows(d, x + 3, top + 4, x + w - 3, G, col('mid-300'), n, rnd)
     block(d, 214, TOP, 266, G, col('steel-300'), side=3)
     for y in range(TOP + 4, G, 4):
         R(d, 218, y, 262, y, C['lamp-300'] if n and rnd.random() < .5 else shade(col('steel-300'), .85))
     R(d, 214, TOP, 266, TOP + 2, col('steel-500'))
-    o = col('steel-500')
-    d.ellipse([340, 158, 356, 174], fill=o); R(d, 340, 170, 356, G, o)
-    R(d, 343, 156, 345, 159, o); R(d, 351, 156, 353, 159, o)
-    R(d, 344, 162, 346, 164, C['lamp-300']); R(d, 350, 162, 352, 164, C['lamp-300'])
+    block(d, 176, 140, 212, G, col('mid-100'))                  # Sunshine City at its foot
+    windows(d, 180, 146, 208, G, col('mid-100'), n, rnd, sx=6, sy=6, w=3, h=2)
+    # the owl: 20 x 28 on a stone plinth, big round eyes, ear tufts, folded wings
+    ox, oy = 336, 140
+    stone, dark = col('steel-500'), shade(col('steel-500'), .7)
+    R(d, ox - 4, 166, ox + 24, G, col('concrete-300'))          # plinth
+    R(d, ox - 4, 166, ox + 24, 167, mix(col('concrete-300'), C['paper-100'], .3))
+    d.ellipse([ox, oy + 4, ox + 20, oy + 28], fill=stone)        # body
+    d.ellipse([ox + 1, oy, ox + 19, oy + 16], fill=stone)        # head
+    R(d, ox + 1, oy - 3, ox + 3, oy + 2, stone); R(d, ox + 17, oy - 3, ox + 19, oy + 2, stone)  # ear tufts
+    for ex in (ox + 3, ox + 11):                                  # eyes: pale discs, dark pupils
+        d.ellipse([ex, oy + 4, ex + 6, oy + 10], fill=C['lamp-300'] if n else col('paper-200'))
+        R(d, ex + 2, oy + 6, ex + 4, oy + 8, C['ink-900'])
+    R(d, ox + 9, oy + 10, ox + 11, oy + 12, col('tactile-400'))  # beak
+    d.arc([ox + 1, oy + 12, ox + 11, oy + 28], 90, 250, fill=dark)  # wing lines
+    d.arc([ox + 9, oy + 12, ox + 19, oy + 28], 290, 90, fill=dark)
+    for k in range(4):                                            # breast feathers
+        R(d, ox + 7 + (k % 2) * 3, oy + 16 + k * 2, ox + 8 + (k % 2) * 3, oy + 16 + k * 2, dark)
+    R(d, ox + 5, oy + 27, ox + 7, oy + 28, col('ink-700')); R(d, ox + 13, oy + 27, ox + 15, oy + 28, col('ink-700'))
     return (214, TOP, 266, G)
 
 
@@ -389,31 +419,33 @@ def yoyogi(d, col, n, rnd):
 def harajuku(d, col, n, rnd):
     # Meiji shrine forest with the great plain-wood torii standing inside it
     back, hi = col('leaf-500'), col('leaf-300')
-    for x, y, r in ((150, 116, 22), (186, 100, 26), (226, 98, 24), (262, 100, 26), (300, 104, 24),
-                    (336, 118, 22), (120, 136, 20), (366, 138, 20)):
+    for x, y, r in ((150, 104, 24), (180, 98, 26), (220, 100, 26), (262, 100, 26), (302, 98, 26),
+                    (336, 106, 24), (120, 128, 22), (366, 128, 22)):
         crown(d, x, y, r, back, hi)
     for i in range(16):
         x = rnd.randint(110, 370)
         crown(d, x, rnd.randint(126, 150), rnd.randint(12, 18), back, hi)
-    # torii: ~66 px, posts x 214/262, top beam with lifted ends, crossbar below
+    # torii: ~98 px so its top beam clears the station canopy (y 111..125); posts x 214/266,
+    # top beam with lifted ends, crossbar below
     wood, dark = col('wood-500'), col('wood-700')
-    top = 112
-    R(d, 206, top + 2, 274, top + 6, wood)                    # kasagi (top beam)
-    R(d, 202, top, 207, top + 3, wood); R(d, 273, top, 278, top + 3, wood)   # lifted ends
-    R(d, 206, top + 6, 274, top + 7, dark)
-    R(d, 210, top + 9, 270, top + 12, wood)                   # shimaki under it
-    R(d, 214, top + 20, 266, top + 23, wood)                  # nuki (crossbar)
-    R(d, 214, top + 23, 266, top + 23, dark)
-    R(d, 238, top + 12, 242, top + 20, dark)                  # gakuzuka strut
-    R(d, 216, top + 12, 221, G, wood); R(d, 259, top + 12, 264, G, wood)  # posts
-    R(d, 220, top + 12, 221, G, dark); R(d, 263, top + 12, 264, G, dark)
-    R(d, 214, G - 4, 223, G, dark); R(d, 257, G - 4, 266, G, dark)        # post feet
+    top = 80
+    R(d, 200, top + 3, 280, top + 8, wood)                    # kasagi (top beam)
+    R(d, 195, top, 201, top + 4, wood); R(d, 279, top, 285, top + 4, wood)   # lifted ends
+    R(d, 200, top + 8, 280, top + 9, dark)
+    R(d, 205, top + 12, 275, top + 16, wood)                  # shimaki under it
+    R(d, 205, top + 16, 275, top + 16, dark)
+    R(d, 208, top + 28, 272, top + 32, wood)                  # nuki (crossbar)
+    R(d, 208, top + 32, 272, top + 32, dark)
+    R(d, 237, top + 17, 243, top + 27, dark)                  # gakuzuka strut
+    R(d, 213, top + 17, 220, G, wood); R(d, 260, top + 17, 267, G, wood)  # posts
+    R(d, 218, top + 17, 220, G, dark); R(d, 265, top + 17, 267, G, dark)
+    R(d, 211, G - 5, 222, G, dark); R(d, 258, G - 5, 269, G, dark)        # post feet
     # front crowns around the base so it stands in the forest, not on it
     for x, y, r in ((186, 162, 16), (296, 160, 16), (160, 158, 14), (324, 162, 14)):
         crown(d, x, y, r, back, hi)
     if n:
         d.ellipse([140, 76, 156, 92], fill=C['paper-100'])
-    return (202, top, 278, G)
+    return (195, top, 285, G)
 
 
 def shibuya(d, col, n, rnd):
