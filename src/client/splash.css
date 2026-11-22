@@ -145,3 +145,27 @@ body {
   box-shadow: var(--shadow-hard-sm);
   cursor: pointer;
 }
+
+/* The shared railway under the departure board. */
+.led-rail {
+  margin-top: var(--space-2);
+}
+.led-rail .led-line {
+  white-space: normal;
+}
+/* An old post: its train has left; this links to today's. */
+.departed {
+  display: block;
+  width: calc(100% - 2 * var(--space-2));
+  margin: var(--space-2) auto 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--ink-900);
+  color: var(--paper-100);
+  border: 2px solid var(--led-amber);
+  font: inherit;
+  line-height: 20px;
+  cursor: pointer;
+}
+.departed-link {
+  color: var(--led-amber);
+}

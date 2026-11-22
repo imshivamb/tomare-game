@@ -108,8 +108,11 @@ export class Drive extends Scene {
   /** Show the how-to-play card before the first departure (set by game.ts). */
   introPending = false;
 
-  /** Pace ghost (ideal drive) and "your best" ghost, both from the 2nd attempt on. */
-  private ghosts: { player: LogPlayer; img: Phaser.GameObjects.Container }[] = [];
+  /** Pace ghost (ideal drive) and "your best" ghost, both from the 2nd attempt on; rivals (other
+   * players' best drives today, `name` set) on the daily run and, as picked, in practice. */
+  private ghosts: { player: LogPlayer; img: Phaser.GameObjects.Container; name?: string }[] = [];
+  /** Practice: which rival to race. -1 = all of them, -2 = none, i = rival i. */
+  private rivalPick = -1;
 
   private guidePredM: number | null = null;
   private guideDirty = true;
@@ -209,6 +212,9 @@ export class Drive extends Scene {
         counted: this.run.countedThisRun.filter(Boolean).length,
         leaderboardTotal: this.run.leaderboardTotal,
         streak: streak ?? (this.run.daily ? { ...this.run.daily.streak, milestone: null } : null),
+        rail: this.run.railResult ?? (this.run.daily && !this.run.daily.departed ? this.run.daily.rail : null),
+        rank: this.run.rankResult ?? (this.run.daily?.rank ? { ...this.run.daily.rank, changed: false } : null),
+        shareLabel: this.run.canShare ? 'SHARE TO COMMENTS' : 'COPY SCORECARD',
       },
       stops: this.run.results.map((score, i) => ({ stop: this.run.stop(i), score })),
       run: total,
@@ -260,8 +266,23 @@ export class Drive extends Scene {
         this.ghosts.push({ player: new LogPlayer(best.log, c), img });
       }
     }
+    // Rivals: today's best drives by other players, faint and warm-tinted, names over them.
+    const rivals = this.run.rivals();
+    const racing =
+      this.mode === 'daily' || this.rivalPick === -1
+        ? rivals
+        : this.rivalPick === -2
+          ? []
+          : rivals.slice(this.rivalPick, this.rivalPick + 1);
+    for (const r of racing) {
+      const img = this.makeTrain(0.3, LAYOUT.trainY + LAYOUT.ghostDy, 1.75);
+      for (const o of img.list) if (o instanceof Phaser.GameObjects.Image) o.setTint(FX.rivalGhost);
+      this.ghosts.push({ player: new LogPlayer(r.log, this.stop.conditions), img, name: r.username });
+    }
 
     this.hud.reset();
+    this.hud.setRivalTags(this.ghosts.flatMap((g) => (g.name ? [g.name] : [])));
+    this.hud.setRivalChip(this.mode !== 'daily' && rivals.length > 0 ? this.rivalLabel() : null);
     this.hud.showLeverHint(!hintSeen('lever'));
     const mult = this.run.multFor();
     this.hud.setRun({
@@ -299,6 +320,7 @@ export class Drive extends Scene {
       this.run.count,
       this.run.isLast ? mult : 1,
       this.mode,
+      this.run.route?.bonusStop === this.run.index,
     );
     this.phase = 'board';
     this.time.delayedCall(BOARD_MS, () => {
@@ -591,6 +613,7 @@ export class Drive extends Scene {
 
     this.train.setX(Math.round(this.trainX()));
     for (const g of this.ghosts) g.img.setX(Math.round(this.mToX(g.player.state.posM)));
+    this.placeRivalTags();
     const feltKmhs = this.s.felt / KMH;
     this.straps.update(feltKmhs, dtS);
     this.crew.update(feltKmhs, dtS);
@@ -659,6 +682,35 @@ export class Drive extends Scene {
     });
   }
 
+  /** Rival name tags follow their trains (over the lead car's roof), one row each so they never
+   * overlap; only while driving (not under the station board or the cards). */
+  private placeRivalTags(): void {
+    const show = this.phase === 'drive' || this.phase === 'payoff';
+    const w = window.innerWidth; // toScreen gives CSS px
+    this.hud.placeRivalTags(
+      this.ghosts
+        .filter((g) => g.name)
+        .map((g, i) => {
+          if (!show) return null;
+          const p = this.toScreen(g.img.x - 22, g.img.y - 2);
+          return p.x < 0 || p.x > w ? null : { x: p.x, y: p.y - i * 22 };
+        }),
+    );
+  }
+
+  /** The practice rival picker: ALL → each rival → OFF → ALL. Applies from the next try. */
+  cycleRival(): string {
+    const n = this.run.rivals().length;
+    this.rivalPick = this.rivalPick === -1 ? (n > 0 ? 0 : -2) : this.rivalPick === -2 ? -1 : this.rivalPick + 1 < n ? this.rivalPick + 1 : -2;
+    return this.rivalLabel();
+  }
+
+  private rivalLabel(): string {
+    if (this.rivalPick === -1) return 'ALL';
+    if (this.rivalPick === -2) return 'OFF';
+    return (this.run.rivals()[this.rivalPick]?.username ?? 'ALL').toUpperCase();
+  }
+
   private stepGhosts(): void {
     for (const g of this.ghosts) if (!g.player.state.stopped) g.player.step();
   }
@@ -715,8 +767,9 @@ export class Drive extends Scene {
     const cmp = this.run.record(sc, this.recorder.log);
     // Only the input log goes to the server, which replays and scores it. Every attempt is sent
     // (practice too, for your personal bests); the result card waits only on daily-run stops.
-    if (this.mode === 'daily' || this.mode === 'practice') {
-      const p = submitStop(this.run.index, this.recorder.log);
+    if (this.mode === 'daily' || this.mode === 'practice' || this.mode === 'departed') {
+      const day = this.mode === 'departed' ? this.run.daily?.day : undefined;
+      const p = submitStop(this.run.index, this.recorder.log, day);
       if (this.mode === 'daily') this.submitP = p;
       else void p.then((r) => r && this.run.applySubmit(this.run.index, r));
     }
@@ -886,6 +939,10 @@ export class Drive extends Scene {
     const show = (resp: SubmitResponse | null) => {
       if (id !== this.attemptId) return; // retried meanwhile
       if (resp) this.run.applySubmit(index, resp);
+      if (resp?.rank?.changed) {
+        this.hud.toast(`PROMOTED: ${resp.rank.rank.toUpperCase()}`);
+        this.sfx.newBest();
+      }
       const name = this.stop.name;
       const counted = this.mode === 'daily' ? (resp ? resp.counted : null) : false;
       const url = stampUrl(this.stop.id);

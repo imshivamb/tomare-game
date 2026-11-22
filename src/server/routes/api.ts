@@ -212,6 +212,7 @@ api.get('/splash', async (c) => {
     nextDayAtMs: nextDayAtMs(today),
     rail: await railStats(store, day),
     rank,
+    departed: day !== today ? { todayPostId: await getPostId(store, today) } : null,
   });
 });
 

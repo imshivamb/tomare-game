@@ -15,6 +15,9 @@ import {
   stopKey,
   toDailyStop,
   type DailyState,
+  type RailStats,
+  type RankView,
+  type Rival,
   type StreakView,
   type SubmitResponse,
 } from '../shared/daily';
@@ -68,11 +71,29 @@ export class RunState {
   /** Set when this run finished the daily run: the total that went on the leaderboard. */
   leaderboardTotal: number | null = null;
 
-  /** Whether the current stop counts: daily (scored), practice, offline or logged out. */
-  mode(i = this.index): 'daily' | 'practice' | 'offline' | 'guest' {
+  /** Set when this run finished the daily run: the shared railway with your run in it. */
+  railResult: RailStats | null = null;
+  /** Your driver rank after the last counted stop (with whether it just changed). */
+  rankResult: (RankView & { changed: boolean }) | null = null;
+
+  /** Whether the current stop counts: daily (scored), practice, an old post (practice on its own
+   * day), offline or logged out. */
+  mode(i = this.index): 'daily' | 'practice' | 'departed' | 'offline' | 'guest' {
     if (!this.daily) return 'offline';
+    if (this.daily.departed) return 'departed';
     if (!this.daily.username) return 'guest';
     return nextDailyIndex(this.daily.stops) === i ? 'daily' : 'practice';
+  }
+
+  /** Today's best drives at a stop by other players (raced as ghosts). */
+  rivals(i = this.index): Rival[] {
+    return this.daily?.rivals[i] ?? [];
+  }
+
+  /** The finished daily run can be shared (once a day, on today's post). */
+  get canShare(): boolean {
+    const d = this.daily;
+    return !!d && !d.departed && !!d.username && !d.shared && nextDailyIndex(d.stops) === null;
   }
 
   /** The server scored a stop: remember what counted and the new stamp book. */
@@ -87,6 +108,14 @@ export class RunState {
     if (r.streak) {
       this.streakResult = r.streak;
       this.daily.streak = r.streak;
+    }
+    if (r.rail) {
+      this.railResult = r.rail;
+      this.daily.rail = r.rail;
+    }
+    if (r.rank) {
+      this.rankResult = r.rank;
+      this.daily.rank = r.rank;
     }
   }
 
@@ -163,6 +192,8 @@ export class RunState {
     this.countedThisRun = [];
     this.leaderboardTotal = null;
     this.streakResult = null;
+    this.railResult = null;
+    this.rankResult = null;
     this.results = this.defs.map(() => null);
   }
 }

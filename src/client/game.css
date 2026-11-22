@@ -1403,3 +1403,75 @@ button {
 .buttons-minor {
   flex-wrap: wrap;
 }
+
+/* ---------- Stage 4: the shared railway ---------- */
+/* An old post: a strip across the top of the scene that links to today's post. */
+/* Below the top bar, the dial and the LED board (they reach about 130 px down). */
+.departed {
+  position: absolute;
+  top: 136px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  max-width: calc(100% - 2 * var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  background: var(--ink-900);
+  color: var(--paper-100);
+  border: 2px solid var(--led-amber);
+  box-shadow: var(--shadow-hard-sm);
+  font: inherit;
+  line-height: 20px;
+  text-align: center;
+  cursor: pointer;
+}
+.departed-link {
+  color: var(--led-amber);
+  white-space: nowrap;
+}
+/* Rival ghost name tags, placed over their trains each frame. */
+.rival-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0 var(--space-1);
+  background: var(--hud-900);
+  color: var(--lamp-300);
+  line-height: 20px;
+  white-space: nowrap;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.rival-chip {
+  bottom: calc(var(--space-2) + 32px);
+}
+.board-bonus {
+  margin: var(--space-1) 0;
+  padding: 0 var(--space-1);
+  background: var(--result-gold);
+  color: var(--ink-900);
+}
+.rank {
+  margin-top: var(--space-2);
+  color: var(--stamp-indigo);
+  font-size: var(--fs-32);
+  line-height: 36px;
+}
+.rank-up {
+  color: var(--stamp-red);
+  animation: slambig 0.4s ease-out;
+}
+/* The railway's LED rows on the paper run card. */
+.rail {
+  margin: var(--space-2) 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--hud-900);
+  border: 2px solid var(--ink-700);
+  color: var(--led-green);
+  line-height: 20px;
+}
+.rail .led-row {
+  display: block;
+}
+.rail .led-amber {
+  color: var(--led-amber);
+}

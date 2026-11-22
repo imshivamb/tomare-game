@@ -1,20 +1,21 @@
 import { NOTCH_LABELS, clampNotch, type Notch } from '../shared/sim/notches';
-import type { Leaderboard, StreakView } from '../shared/daily';
+import type { Leaderboard, RailStats, RankView, StreakView } from '../shared/daily';
 import type { Grade, RunComparison, StopComparison } from '../shared/progress';
 import { EXPRESS_KMH } from '../shared/route-gen';
 import type { RunTotal, StopScore, Tier } from '../shared/sim/score';
 import type { Modifier, Stop } from '../shared/sim/stop';
-import { LEVEL_NAME, RULES, type Level } from '../shared/rules';
+import { BONUS_NAME, LEVEL_NAME, RULES, type Level } from '../shared/rules';
 import { stampDetail, stampHeadline, type StampEntry } from '../shared/stamps';
 import { PALETTE } from '../shared/theme';
 import { assetUrl, themedKey } from './art';
 
 /** Whether a stop counts: the daily run (scored), practice, offline, or logged out. */
-export type Mode = 'daily' | 'practice' | 'offline' | 'guest';
+export type Mode = 'daily' | 'practice' | 'departed' | 'offline' | 'guest';
 
 const MODE_BADGE: Record<Mode, string> = {
   daily: 'DAILY RUN: counts!',
   practice: 'PRACTICE',
+  departed: 'PRACTICE: PAST DAY',
   offline: 'PRACTICE (offline)',
   guest: 'PRACTICE (log in for the daily run)',
 };
@@ -33,6 +34,10 @@ type Handlers = {
   onShowRun: () => void;
   onRunAgain: () => void;
   onShare: () => void;
+  /** Practice: which of today's rival ghosts to race (returns the new label). */
+  onRivalCycle: () => string;
+  /** An old post's banner: go to today's post. */
+  onTodayPost: () => void;
   onStampBook: () => void;
   /** Dev toggle: cycle the forced lighting; returns the new label. */
   onLightCycle: () => string;
@@ -150,6 +155,31 @@ export function setStampImage(img: HTMLImageElement, url: string, level: Level |
   src.src = url;
 }
 
+/** "Senior Driver at 50 stops and 3 golds: 12 stops, 1 gold to go." */
+export function rankNext(r: RankView): string {
+  const n = r.next;
+  if (!n) return `${r.stops} daily stops · ${r.golds} gold stamps · top rank`;
+  const need: string[] = [];
+  if (n.stops > r.stops) need.push(`${n.stops - r.stops} more daily ${n.stops - r.stops === 1 ? 'stop' : 'stops'}`);
+  if (n.golds > r.golds) need.push(`${n.golds - r.golds} more gold ${n.golds - r.golds === 1 ? 'stamp' : 'stamps'}`);
+  return `${n.rank.toUpperCase()}: ${need.join(', ')}`;
+}
+
+/** The shared railway as LED rows: today's numbers, the goal and what it unlocks. */
+export function railRows(parent: HTMLElement, r: RailStats): void {
+  const led = el('div', 'rail', parent);
+  el('div', 'led-row', led, `TODAY ${r.drivers} DRIVERS · ON TIME ${r.onTimePct ?? '--'}% · ${r.perfects} PERFECT`);
+  if (r.today) el('div', 'led-row led-amber', led, `RUNNING TODAY: ${BONUS_NAME[r.today]}`);
+  el(
+    'div',
+    r.goal.met ? 'led-row led-amber' : 'led-row',
+    led,
+    r.goal.met
+      ? `GOAL MET! TOMORROW: ${BONUS_NAME[r.goal.bonus]}`
+      : `GOAL ${r.goal.perfects}/${r.goal.target} PERFECT → TOMORROW: ${BONUS_NAME[r.goal.bonus]}`,
+  );
+}
+
 /** Speed dial: 0..60 km/h over a 240° sweep (−120° … +120°, 0° = up). */
 const DIAL_MAX = 60;
 function dialAngle(kmh: number): number {
@@ -209,6 +239,9 @@ export class Hud {
   private readonly best: HTMLElement;
   private readonly result: HTMLElement;
   private readonly toastEl: HTMLElement;
+  private readonly rivalChip: HTMLElement;
+  private readonly departed: HTMLElement;
+  private rivalTags: HTMLElement[] = [];
   private readonly lever: HTMLElement;
   private readonly leverHint: HTMLElement;
   private book: HTMLElement | null = null;
@@ -232,6 +265,11 @@ export class Hud {
     this.best = el('div', 'newbest hidden', this.overlay);
     this.banner = el('div', 'banner hidden', this.overlay);
     this.call = el('div', 'call hidden', this.overlay, 'Yoshi!');
+    // An old post: its train has left; today's run is on today's post.
+    this.departed = el('button', 'departed hidden', this.overlay);
+    el('span', '', this.departed, 'This train has departed · ');
+    el('span', 'departed-link', this.departed, 'Play today’s run →');
+    this.departed.addEventListener('click', () => this.h.onTodayPost());
 
     // The HUD: over the scene in landscape, below it on portrait phones.
     this.panel = el('div', 'hud', app);
@@ -282,6 +320,12 @@ export class Hud {
     });
     // Dev tools (moderators or ?dev): force Day / Rain / Night.
     el('button', 'mute help', this.panel, '?').addEventListener('click', () => this.h.onHelp());
+    this.rivalChip = el('button', 'mute rival-chip hidden', this.panel, 'RACE: ALL');
+    this.rivalChip.addEventListener('click', () => {
+      const label = this.h.onRivalCycle();
+      this.rivalChip.textContent = `RACE: ${label}`;
+      this.toast(`RACE: ${label} (from your next try)`);
+    });
     this.devLight = el('button', 'mute dev-light hidden', this.panel, 'LIGHT: AUTO');
     this.devLight.addEventListener('click', () => {
       const label = this.h.onLightCycle();
@@ -450,11 +494,20 @@ export class Hud {
     this.ledDue.textContent = `ARR ${stop.timetableS.toFixed(1)}`;
   }
 
-  showBoard(stop: Stop, mod: Modifier, index: number, count: number, atStake: number, mode: Mode): void {
+  showBoard(
+    stop: Stop,
+    mod: Modifier,
+    index: number,
+    count: number,
+    atStake: number,
+    mode: Mode,
+    bonusStop = false,
+  ): void {
     this.setStation(stop);
     const b = this.board;
     b.replaceChildren();
     el('div', 'board-count', b, `STOP ${index + 1} / ${count}`);
+    if (bonusStop) el('div', 'board-bonus', b, 'BONUS STOP · unlocked by yesterday’s drivers');
     el('div', 'board-ja', b, stop.nameJa);
     el('div', 'board-en', b, stop.name);
     const m = el('div', 'board-mod', b);
@@ -514,6 +567,32 @@ export class Hud {
     el('div', 'newbest-word', this.best, 'NEW BEST!');
     if (improvement) el('div', 'newbest-sub', this.best, improvement);
     this.best.classList.remove('hidden');
+  }
+
+  /** An old post's banner (null hides it). */
+  showDeparted(show: boolean): void {
+    this.departed.classList.toggle('hidden', !show);
+  }
+
+  /** Practice: the rival picker, when there are rivals to race (null hides it). */
+  setRivalChip(label: string | null): void {
+    this.rivalChip.classList.toggle('hidden', label === null);
+    if (label !== null) this.rivalChip.textContent = `RACE: ${label}`;
+  }
+
+  /** Username tags over the rival ghost trains. */
+  setRivalTags(names: string[]): void {
+    for (const t of this.rivalTags) t.remove();
+    this.rivalTags = names.map((n) => el('div', 'rival-tag', this.overlay, n));
+  }
+
+  /** Each tag's position in CSS px over the scene; null hides it (its train is off screen). */
+  placeRivalTags(pos: ({ x: number; y: number } | null)[]): void {
+    this.rivalTags.forEach((t, i) => {
+      const p = pos[i];
+      t.classList.toggle('hidden', !p);
+      if (p) t.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -100%)`;
+    });
   }
 
   toast(text: string): void {
@@ -665,6 +744,11 @@ export class Hud {
       counted: number;
       leaderboardTotal: number | null;
       streak: (StreakView & { milestone: number | null }) | null;
+      /** The shared railway, once your daily run is in it. */
+      rail: RailStats | null;
+      rank: (RankView & { changed: boolean }) | null;
+      /** SHARE posts to today's comments (else it copies). */
+      shareLabel: string;
     };
   }): void {
     this.clearPayoff();
@@ -688,6 +772,13 @@ export class Hud {
       if (st.milestone) el('span', 'streak-cheer', line, st.milestone >= 30 ? ' A WHOLE MONTH!' : ' KEEP IT GOING!');
       el('div', 'card-small', card, `Best ${st.best} days · rest-day pass ${st.passAvailable ? 'ready' : 'used this week'}`);
     }
+    const rk = dl.rank;
+    if (rk) {
+      const line = el('div', rk.changed ? 'rank rank-up' : 'rank', card);
+      el('span', 'rank-name', line, rk.changed ? `PROMOTED: ${rk.rank.toUpperCase()}` : rk.rank.toUpperCase());
+      el('div', 'card-small', card, rankNext(rk));
+    }
+    if (dl.rail) railRows(card, dl.rail);
 
     const squares = el('div', 'squares', card);
     a.stops.forEach(({ stop, score }, i) => {
@@ -732,7 +823,7 @@ export class Hud {
     el('button', 'btn-small', minor, 'STAMP BOOK').addEventListener('click', () =>
       this.h.onStampBook(),
     );
-    el('button', 'btn-small', minor, 'SHARE').addEventListener('click', () => this.h.onShare());
+    el('button', 'btn-small', minor, dl.shareLabel).addEventListener('click', () => this.h.onShare());
     el('button', 'btn btn-primary', card, 'PLAY AGAIN').addEventListener('click', () =>
       this.h.onRunAgain(),
     );

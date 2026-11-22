@@ -107,6 +107,8 @@ export type SplashState = {
   nextDayAtMs: number;
   rail: RailStats;
   rank: RankView | null;
+  /** Set on an old post: practice only, with a way to today's post. */
+  departed: { todayPostId: string | null } | null;
 };
 
 /** The stop index that counts next on the daily run, or null when the daily run is done. */

@@ -1,5 +1,6 @@
-import { requestExpandedMode } from '@devvit/web/client';
+import { navigateToPost, requestExpandedMode } from '@devvit/web/client';
 import type { SplashState } from '../shared/daily';
+import { BONUS_NAME } from '../shared/rules';
 import { generateRoute, type DailyRoute } from '../shared/route-gen';
 import { applyCssTokens } from '../shared/theme';
 import { requestIntro, requestLeaderboard } from './hints';
@@ -51,6 +52,36 @@ async function load(): Promise<void> {
   if (s.route) showRoute(s.route);
   text('streak', s.streak.current > 0 ? `${s.streak.current} DAY${s.streak.current === 1 ? '' : 'S'}` : 'START ONE TODAY');
   text('top', s.topScore === null ? 'NO RUNS YET' : String(s.topScore));
+  if (s.rank) {
+    $('rank-row')?.classList.remove('hidden');
+    text('rank', s.rank.rank.toUpperCase());
+  }
+  if (s.departed) {
+    // An old post: its own day, practice only; today's run is on today's post.
+    const d = s.departed;
+    const b = $('departed');
+    b?.classList.remove('hidden');
+    b?.addEventListener('click', () => {
+      if (d.todayPostId?.startsWith('t3_')) navigateToPost(d.todayPostId as `t3_${string}`);
+    });
+    text('top-label', 'TOP THAT DAY');
+    text('start-button', 'PRACTICE');
+    return;
+  }
+  const r = s.rail;
+  $('rail')?.classList.remove('hidden');
+  text('rail-today', `TODAY ${r.drivers} DRIVERS · ON TIME ${r.onTimePct ?? '--'}% · ${r.perfects} PERFECT`);
+  if (r.today) {
+    $('rail-bonus')?.classList.remove('hidden');
+    text('rail-bonus', `RUNNING TODAY: ${BONUS_NAME[r.today]}`);
+  }
+  text(
+    'rail-goal',
+    r.goal.met
+      ? `GOAL MET! TOMORROW: ${BONUS_NAME[r.goal.bonus]}`
+      : `GOAL ${r.goal.perfects}/${r.goal.target} PERFECT → TOMORROW: ${BONUS_NAME[r.goal.bonus]}`,
+  );
+  $('rail-goal')?.classList.toggle('led-amber', r.goal.met);
   if (s.you) {
     // Played today: your rank, and when the next train leaves.
     $('you-row')?.classList.remove('hidden');

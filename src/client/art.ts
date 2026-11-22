@@ -100,6 +100,8 @@ export const FX = {
   sparkHot: color('tactile-400'),
   /** "Your best" ghost tint. */
   bestGhost: color('stamp-indigo'),
+  /** Other players' ghosts (today's best drives). */
+  rivalGhost: color('lamp-300'),
   rain: color('steel-100'),
   confetti: [
     color('result-gold'),

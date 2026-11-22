@@ -24,13 +24,23 @@
           <span class="led-dim">STREAK</span><span class="led-green" id="streak">-</span>
         </div>
         <div class="led-split">
-          <span class="led-dim">TOP TODAY</span><span class="led-amber" id="top">-</span>
+          <span class="led-dim" id="top-label">TOP TODAY</span><span class="led-amber" id="top">-</span>
         </div>
         <div class="led-split hidden" id="you-row">
           <span class="led-dim">YOU</span><span class="led-green" id="you">-</span>
         </div>
+        <div class="led-split hidden" id="rank-row">
+          <span class="led-dim">RANK</span><span class="led-green" id="rank">-</span>
+        </div>
         <div class="led-line led-amber blink hidden" id="next">&nbsp;</div>
       </div>
+      <!-- The shared railway: today's subreddit numbers and the community goal. -->
+      <div class="led led-rail hidden" id="rail">
+        <div class="led-line led-green" id="rail-today">&nbsp;</div>
+        <div class="led-line led-amber hidden" id="rail-bonus">&nbsp;</div>
+        <div class="led-line led-green" id="rail-goal">&nbsp;</div>
+      </div>
+      <button class="departed hidden" id="departed">This train has departed · <span class="departed-link">Play today's run →</span></button>
     </div>
     <button class="depart" id="start-button">DEPART</button>
     <div class="row">

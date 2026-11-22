@@ -1,4 +1,4 @@
-import type { DailyState, Leaderboard, SubmitResponse } from '../shared/daily';
+import type { DailyState, Leaderboard, ShareResponse, SplashState, SubmitResponse } from '../shared/daily';
 import type { InputLog } from '../shared/sim/replay';
 
 /**
@@ -26,12 +26,22 @@ export function fetchDaily(): Promise<DailyState | null> {
   return call<DailyState>('/api/daily');
 }
 
-export function submitStop(index: number, log: InputLog): Promise<SubmitResponse | null> {
+/** `day` is set on an old post: practice on its own day's route. */
+export function submitStop(index: number, log: InputLog, day?: string): Promise<SubmitResponse | null> {
   return call<SubmitResponse>('/api/daily/stop', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ index, log }),
+    body: JSON.stringify(day ? { index, log, day } : { index, log }),
   });
+}
+
+/** Post the finished run's scorecard as a comment on today's post. */
+export function shareToComments(): Promise<ShareResponse | null> {
+  return call<ShareResponse>('/api/share', { method: 'POST' });
+}
+
+export function fetchSplash(): Promise<SplashState | null> {
+  return call<SplashState>('/api/splash');
 }
 
 export function markIntroSeenOnServer(): void {

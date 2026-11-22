@@ -9,7 +9,8 @@ import { RunState } from './run';
 import { Boot } from './scenes/Boot';
 import { Drive } from './scenes/Drive';
 import { generateRoute } from '../shared/route-gen';
-import { fetchDaily, fetchLeaderboard } from './daily';
+import { navigateToPost } from '@devvit/web/client';
+import { fetchDaily, fetchLeaderboard, shareToComments } from './daily';
 import {
   LIGHT_CYCLE,
   hintSeen,
@@ -66,8 +67,25 @@ async function start(): Promise<void> {
     onShowRun: () => drive.showRunResult(),
     onRunAgain: () => drive.runAgain(),
     onShare: () => {
-      const text = scorecard(`Yamanote #${run.route?.number ?? ''}`, run.results, run.total().total);
-      void copy(text).then((ok) => hud.toast(ok ? 'SCORECARD COPIED' : 'COPY FAILED'));
+      const copyCard = () => {
+        const text = scorecard(`Yamanote #${run.route?.number ?? ''}`, run.results, run.total().total);
+        void copy(text).then((ok) => hud.toast(ok ? 'SCORECARD COPIED' : 'COPY FAILED'));
+      };
+      // A finished daily run posts its scorecard to today's comments (once a day); otherwise copy.
+      if (!run.canShare) return copyCard();
+      hud.toast('POSTING…');
+      void shareToComments().then((r) => {
+        if (r?.status === 'posted' || r?.status === 'already') {
+          if (run.daily) run.daily.shared = true;
+          hud.toast(r.status === 'posted' ? 'SHARED TO TODAY’S COMMENTS' : 'ALREADY SHARED TODAY');
+        } else copyCard();
+      });
+    },
+    onRivalCycle: () => drive.cycleRival(),
+    onTodayPost: () => {
+      const id = run.daily?.departed?.todayPostId;
+      if (id && id.startsWith('t3_')) navigateToPost(id as `t3_${string}`);
+      else hud.toast('TODAY’S POST IS ON ITS WAY');
     },
     onStampBook: () =>
       hud.showStampBook(
@@ -111,6 +129,7 @@ async function start(): Promise<void> {
   // Today's route: from the server, or generated locally (same seed) when offline.
   run.setRoute(run.daily?.route ?? generateRoute(new Date().toISOString().slice(0, 10)));
   if (run.daily) run.mergeBests(run.daily.bests);
+  hud.showDeparted(!!run.daily?.departed);
   BOOT.stations = (run.route?.stops ?? []).map((s) => s.id);
   const openLeaderboard = () => {
     hud.showLeaderboard(null);
