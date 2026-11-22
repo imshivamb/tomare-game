@@ -59,6 +59,13 @@ export const SPRITE_PALETTE = {
   'tie-500': '#c8323a',
   'cap-500': '#d9483b',
   'gold-400': '#e8b23a',
+  'wood-500': '#5e5246',
+  'wood-700': '#463d34',
+  'sakura-200': '#f4b6c2',
+  'brick-500': '#b5553c',
+  'vermilion-500': '#c8473a',
+  'pink-300': '#f49ac1',
+  'kimono-500': '#3f5fa8',
 } as const;
 
 export type ThemeId = 'day' | 'rain' | 'night';

@@ -32,6 +32,10 @@ P = {
  'gakuran-900': '#262a36', 'cardigan-500': '#8a64a8', 'tee-400': '#f2c230', 'shorts-300': '#c9a97a',
  'bag-500': '#8a5a3a', 'tie-500': '#c8323a', 'cap-500': '#d9483b', 'gold-400': '#e8b23a',
  'stamp-red': '#c43b3b', 'stamp-indigo': '#2f4b8f',
+ # Stage 2 polish: weathered shrine wood, cherry blossom, brick, new cast
+ 'wood-500': '#5e5246', 'wood-700': '#463d34',
+ 'sakura-200': '#f4b6c2', 'brick-500': '#b5553c', 'vermilion-500': '#c8473a',
+ 'pink-300': '#f49ac1', 'kimono-500': '#3f5fa8',
 }
 C = {k: hx(v) for k, v in P.items()}
 T = (0, 0, 0, 0)
@@ -59,6 +63,18 @@ PEOPLE = {
                 ".ossssso.", "..ooooo..", ".opppppo.", "opppppppo", "opppppppo", "osppppps.",
                 ".opppppo.", ".opppppo.", "..ossso..", "..os.so..", "..oo.oo.."],
                {'o': 'ink-900', 'H': 'hair-300', 's': 'skin-300', 'p': 'cardigan-500'}),
+ 'fashion':   (["..o...o..", ".oPoooPo.", "oPPPPPPPo", "oPPssssPo", ".osososo.", ".ossssso.",
+                "..ooooo..", ".owPPPwo.", "owPPPPPwo", "owPPPPPwo", "owwwwwwwo", "oswPwPwso",
+                ".owPwPwo.", "..os.so..", "..os.so..", ".oPPoPPo.", ".ooo.ooo."],
+               {'o': 'ink-900', 'P': 'pink-300', 's': 'skin-300', 'w': 'shirt-100'}),
+ 'kimono':    (["...ooo...", "..ohhho..", ".ohhhhho.", ".ohssssho", ".osososo.", ".ossssso.",
+                "..ooooo..", ".oKwKKKo.", "oKKKwKKKo", "oKKKKwKKo", "ogggggggo", "osKKKKKso",
+                ".oKKKKKo.", ".oKKKKKo.", ".oKKKKKo.", "..oKKKo..", "..ow.wo.."],
+               {'o': 'ink-900', 'h': 'hair-900', 's': 'skin-300', 'K': 'kimono-500', 'w': 'shirt-100', 'g': 'gold-400'}),
+ 'gamer':     (["..ooooo..", ".ohhhhho.", "rohhhhhor", "rohssssor", ".ooosooo.", ".ossssso.",
+                "..ooooo..", ".ocwcwco.", "occcwcccb", "owcccccwb", "occcwcccb", "osccccccb",
+                ".oyyyyyo.", ".oyyoyyo.", ".oyyoyyo.", ".oyyoyyo.", ".ooo.ooo."],
+               {'o': 'ink-900', 'h': 'hair-900', 's': 'skin-300', 'r': 'tie-500', 'c': 'suit-500', 'w': 'shirt-100', 'b': 'bag-500', 'y': 'gakuran-900'}),
  'tourist':   (["..oooo...", ".occcco..", "ocoooooo.", ".ohssssho", ".osososo.", ".ossssso.",
                 "..ooooo..", ".ottttob.", "ottttttbo", "ottttttbo", "ottttttbo", "osttttsbo",
                 ".otttttob", ".oyyoyyo.", ".osoosso.", ".osoosso.", ".ooo.ooo."],

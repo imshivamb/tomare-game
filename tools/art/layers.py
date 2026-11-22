@@ -207,7 +207,7 @@ def strap():
 
 # ---------------- Stage 2: parallax layers, station structure, landmarks ----------------
 import random, zlib
-import stations
+import landmarks
 
 FAR_Y = 60      # far skyline strip: canvas y 60..177
 MID_Y = 96      # mid city strip: canvas y 96..177
@@ -253,6 +253,25 @@ def mid_city(theme):
             for wx in range(x + 4, x + bw - 6, 9):
                 lit = rnd.random() < LIT[theme]
                 d.rectangle([wx, fy, wx + 4, fy + 3], fill=C['lamp-300'] if lit else haze(col('glass-500'), .35))
+        roof = rnd.random()
+        if roof < .3 and top > 10:  # water tank on legs
+            tx = x + rnd.randint(4, max(5, bw - 14))
+            d.rectangle([tx, top - 8, tx + 8, top - 4], fill=col('steel-300'))
+            d.rectangle([tx + 7, top - 8, tx + 8, top - 4], fill=shade(col('steel-300'), .8))
+            d.line([tx + 1, top - 3, tx + 1, top - 1], fill=col('ink-700')); d.line([tx + 7, top - 3, tx + 7, top - 1], fill=col('ink-700'))
+        elif roof < .65 and top > 4:  # AC units
+            for k in range(rnd.randint(2, 4)):
+                ax = x + 3 + k * 6
+                if ax + 4 < x + bw:
+                    d.rectangle([ax, top - 3, ax + 4, top - 1], fill=col('steel-300'))
+                    d.point((ax + 2, top - 2), fill=col('ink-500'))
+        if rnd.random() < .45:  # a small blank sign on the facade
+            sc = col(rnd.choice(['cap-500', 'glass-500', 'tactile-400', 'yamanote-300', 'paper-100']))
+            if rnd.random() < .5:
+                vx = x + bw - 5
+                d.rectangle([vx, top + 4, vx + 3, min(h - 6, top + 22)], fill=sc)
+            else:
+                d.rectangle([x + 4, h - 10, x + min(bw - 4, 22), h - 7], fill=sc)
         if rnd.random() < .3 and bw >= 44 and top > 14:  # blank rooftop billboard, no text or brands
             d.rectangle([x + 6, top - 12, x + bw - 6, top - 3], fill=col('paper-100'))
             d.rectangle([x + 9, top - 10, x + 20, top - 5], fill=col('cap-500'))
@@ -266,19 +285,44 @@ def mid_city(theme):
 
 
 def landmark(station, theme):
-    """Station landmark on a transparent 480 x 190 image (canvas y 0..189), drawn by stations.py.
-    Rain draws the day silhouettes in the rain palette, without Fuji (clear days only)."""
+    """Station landmark on a transparent 480 x 190 image (canvas y 0..189), from landmarks.py,
+    lightly hazed toward the sky so the train stays the hero."""
     col = theme_col(theme)
-    im = Image.new('RGBA', (W, 190)); d = ImageDraw.Draw(im)
-    rnd = random.Random(zlib.crc32(station.encode()) % 1000)
-    th = 'night' if theme == 'night' else 'day'
-    if station == 'shinjuku' and theme == 'rain':
-        # skip the clear-day Fuji: draw on a scratch image and copy everything but the left 120 px
-        stations.LANDMARKS[station](d, th, col, rnd)
-        im.paste(Image.new('RGBA', (120, 190)), (0, 0))
-    else:
-        stations.LANDMARKS[station](d, th, col, rnd)
-    return im
+    im, hero = landmarks.draw(station, theme, col)
+    sky = token('sky-100', theme)
+    px = im.load()
+    for y in range(im.size[1]):
+        for x in range(im.size[0]):
+            p = px[x, y]
+            if p[3]:
+                px[x, y] = mix(p, sky, .12)
+    return im, hero
+
+
+# Hand-drawn eki stamp motifs (gen.py / stations.py); every other station's motif is cut from
+# its landmark silhouette.
+HAND_STAMPS = {
+    'tokyo': 'tokyo-station', 'akihabara': 'akihabara-joystick', 'ueno': 'ueno-panda',
+    'shibuya': 'shibuya-dog', 'harajuku': 'harajuku-torii', 'shinjuku': 'shinjuku-towers',
+    'hamamatsucho': 'hamamatsucho-tower', 'yoyogi': 'yoyogi-ginkgo',
+}
+
+
+def motif_from(im, hero):
+    """A 20 x 20 one-ink motif: the landmark's hero box, scaled to fit, thresholded."""
+    a = im.crop(hero).split()[3]
+    w, h = a.size; k = 20 / max(w, h)
+    tw, th = max(1, round(w * k)), max(1, round(h * k))
+    small = a.resize((tw, th), Image.BOX)
+    rows = []
+    ox, oy = (20 - tw) // 2, 20 - th - (20 - th) // 2
+    for y in range(20):
+        r = ''
+        for x in range(20):
+            sx, sy = x - ox, y - oy
+            r += 'X' if 0 <= sx < tw and 0 <= sy < th and small.getpixel((sx, sy)) > 100 else '.'
+        rows.append(r)
+    return rows
 
 
 CANOPY_H = 15   # canvas y 111..125: roof, fascia, lamp
@@ -384,8 +428,19 @@ if __name__ == '__main__':
         pillar(t).save(f'{OUT}/pillar-{t}.png')
         foreground(t).save(f'{OUT}/fg-{t}.png')
         catenary_pole(t).save(f'{OUT}/pole-{t}.png')
-        for st in ('harajuku', 'shinjuku'):
-            landmark(st, t).save(f'{OUT}/landmark-{st}-{t}.png')
+    heroes = {}
+    for st in landmarks.LANDMARKS:
+        for t in THEMES:
+            im, hero = landmark(st, t)
+            im.save(f'{OUT}/landmark-{st}-{t}.png')
+            if t == 'day':
+                heroes[st] = (im, hero)
+    for i, st in enumerate(landmarks.LANDMARKS):
+        if st in HAND_STAMPS:
+            continue
+        im, hero = heroes[st]
+        gen.MOTIFS[st] = motif_from(im, hero)
+        gen.stamp(st, 'stamp-red' if i % 2 == 0 else 'stamp-indigo', seed=40 + i).save(f'{OUT}/stamp-{st}.png')
     station_board().save(f'{OUT}/station-board.png')
     for name in gen.PEOPLE:
         cheer(name).save(f'{OUT}/passenger-{name}-cheer.png')
