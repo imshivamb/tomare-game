@@ -196,10 +196,18 @@ export class Drive extends Scene {
     this.phase = 'run';
     this.pullBack();
     const total = this.run.total();
+    const streak = this.run.streakResult;
+    if (streak?.milestone) {
+      // A small celebration at 3, 7 and 30 days.
+      this.confetti.burst(this.mToX(this.stop.markM), LAYOUT.trainY - 20);
+      this.time.delayedCall(1900, () => this.sfx.newBest());
+    }
     this.hud.showRunResult({
+      title: this.run.route ? `#${this.run.route.number}  YAMANOTE` : 'YAMANOTE',
       daily: {
         counted: this.run.countedThisRun.filter(Boolean).length,
         leaderboardTotal: this.run.leaderboardTotal,
+        streak: streak ?? (this.run.daily ? { ...this.run.daily.streak, milestone: null } : null),
       },
       stops: this.run.results.map((score, i) => ({ stop: this.run.stop(i), score })),
       run: total,
@@ -689,8 +697,13 @@ export class Drive extends Scene {
     const sc = scoreStop(this.s, this.stop);
     const mult = this.run.multFor();
     const cmp = this.run.record(sc, this.recorder.log);
-    // The daily run: only the input log goes to the server, which replays and scores it.
-    if (this.mode === 'daily') this.submitP = submitStop(this.run.index, this.recorder.log);
+    // Only the input log goes to the server, which replays and scores it. Every attempt is sent
+    // (practice too, for your personal bests); the result card waits only on daily-run stops.
+    if (this.mode === 'daily' || this.mode === 'practice') {
+      const p = submitStop(this.run.index, this.recorder.log);
+      if (this.mode === 'daily') this.submitP = p;
+      else void p.then((r) => r && this.run.applySubmit(this.run.index, r));
+    }
     this.lastRunCompare = cmp.run;
     const tiers = this.run.results.slice(0, this.run.index + 1).map((r) => (r ? r.tier : null));
     const nextMult = multipliers(tiers)[this.run.index + 1] ?? 1;

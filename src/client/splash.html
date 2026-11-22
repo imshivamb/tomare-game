@@ -9,23 +9,34 @@
     />
     <title>Tomare!</title>
   </head>
-  <body class="app">
-    <img class="snoo" src="/snoo.png" alt="Snoo" />
-    <div class="content">
-      <h1 class="title" id="title"></h1>
-      <p class="description">Stop the train on the mark, to the centimetre and to the second.</p>
+  <body class="splash">
+    <!-- The LED departure board: plain HTML, no Phaser, inline in the feed. -->
+    <div class="board">
+      <div class="board-head">
+        <span class="logo">Tomare! <span class="logo-ja">止まれ</span></span>
+        <span class="day" id="day">#--</span>
+      </div>
+      <div class="led">
+        <div class="led-line led-amber" id="route">山手線 YAMANOTE</div>
+        <div class="led-line led-green" id="stations">&nbsp;</div>
+        <div class="led-line led-amber" id="condition">&nbsp;</div>
+        <div class="led-split">
+          <span class="led-dim">STREAK</span><span class="led-green" id="streak">-</span>
+        </div>
+        <div class="led-split">
+          <span class="led-dim">TOP TODAY</span><span class="led-amber" id="top">-</span>
+        </div>
+        <div class="led-split hidden" id="you-row">
+          <span class="led-dim">YOU</span><span class="led-green" id="you">-</span>
+        </div>
+        <div class="led-line led-amber blink hidden" id="next">&nbsp;</div>
+      </div>
     </div>
-    <div class="splash-buttons">
-      <button class="start-button" id="start-button">Depart</button>
-      <button class="help-button" id="help-button" aria-label="How to play">?</button>
+    <button class="depart" id="start-button">DEPART</button>
+    <div class="row">
+      <button class="small" id="lb-button">LEADERBOARD</button>
+      <button class="small" id="help-button" aria-label="How to play">?</button>
     </div>
-    <footer class="footer">
-      <div class="docs-link" tabindex="0" id="docs-link">Docs</div>
-      <span class="divider">|</span>
-      <div class="docs-link" tabindex="0" id="playtest-link">r/Devvit</div>
-      <span class="divider">|</span>
-      <div class="docs-link" tabindex="0" id="discord-link">Discord</div>
-    </footer>
     <script type="module" src="splash.ts" defer></script>
   </body>
 </html>

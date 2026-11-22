@@ -9,27 +9,56 @@ import {
   type StopRecord,
 } from '../shared/progress';
 import type { InputLog } from '../shared/sim/replay';
-import { nextDailyIndex, toDailyStop, type DailyState, type SubmitResponse } from '../shared/daily';
+import {
+  nextDailyIndex,
+  resolveCached,
+  stopKey,
+  toDailyStop,
+  type DailyState,
+  type StreakView,
+  type SubmitResponse,
+} from '../shared/daily';
+import { isBetterStop } from '../shared/progress';
+import type { DailyRoute } from '../shared/route-gen';
 import { emptyStampBook, type StampBook } from '../shared/stamps';
-import { resolveStop, STAGE1_ROUTE } from '../shared/sim/route';
 import { multipliers, runTotal, type RunTotal, type StopScore } from '../shared/sim/score';
 import type { Stop, StopDef } from '../shared/sim/stop';
 
-/** Client-side state of the 3-stop run: which stop, results so far, attempts (for the pace ghost). */
+/** Client-side state of today's run: which stop, results so far, attempts (for the pace ghost). */
 export class RunState {
-  private readonly stops: (Stop | undefined)[] = [];
   index = 0;
-  results: (StopScore | null)[];
+  results: (StopScore | null)[] = [];
   /** Finished attempts per stop, across retries and runs. The ghost appears from the 2nd attempt. */
-  attempts: number[];
+  attempts: number[] = [];
+  private defs: readonly StopDef[] = [];
+  route: DailyRoute | null = null;
+  /** Set when this run finished the daily run: the streak (with a milestone to celebrate). */
+  streakResult: (StreakView & { milestone: number | null }) | null = null;
 
   constructor(
     public progress: Progress,
     private readonly save: (p: Progress) => void,
-    private readonly defs: readonly StopDef[] = STAGE1_ROUTE,
-  ) {
-    this.results = defs.map(() => null);
-    this.attempts = defs.map(() => 0);
+  ) {}
+
+  /** Today's route (from the server, or generated locally when offline). */
+  setRoute(route: DailyRoute): void {
+    this.route = route;
+    this.defs = route.stops;
+    this.index = 0;
+    this.results = this.defs.map(() => null);
+    this.attempts = this.defs.map(() => 0);
+  }
+
+  /** Server bests are the truth; the local copy is a cache (and works offline). */
+  mergeBests(bests: DailyState['bests']): void {
+    const stops = { ...this.progress.stops };
+    for (const [k, h] of Object.entries(bests)) {
+      const local = stops[k];
+      const best = h.best;
+      if (!local || (best && isBetterStop(best, local.best))) stops[k] = h;
+    }
+    this.progress = { ...this.progress, stops };
+    this.save(this.progress);
   }
 
   /** The server's view of today's daily run; null = offline (practice only). */
@@ -55,6 +84,10 @@ export class RunState {
       this.countedThisRun[i] = true;
     }
     if (r.leaderboardTotal !== null) this.leaderboardTotal = r.leaderboardTotal;
+    if (r.streak) {
+      this.streakResult = r.streak;
+      this.daily.streak = r.streak;
+    }
   }
 
   get stamps(): StampBook {
@@ -71,13 +104,9 @@ export class RunState {
 
   /** Resolved lazily: each stop's ideal drive is computed the first time it is needed. */
   stop(i = this.index): Stop {
-    const cached = this.stops[i];
-    if (cached) return cached;
     const def = this.defs[i];
     if (!def) throw new Error(`no stop ${i}`);
-    const s = resolveStop(def);
-    this.stops[i] = s;
-    return s;
+    return resolveCached(def);
   }
 
   /** Multiplier in force for stop i, from the stops before it. */
@@ -88,19 +117,14 @@ export class RunState {
   /** Your best drive at the current stop (for the "your best" ghost), if any. */
   bestAt(i = this.index): StopRecord | null {
     const def = this.defs[i];
-    return def ? (this.progress.stops[def.id]?.best ?? null) : null;
-  }
-
-  /** The route's stops, for the stamp book. */
-  get route(): readonly StopDef[] {
-    return this.defs;
+    return def ? (this.progress.stops[stopKey(def)]?.best ?? null) : null;
   }
 
   /** Records a finished stop in your personal bests (every attempt); compares it first. Saves. */
   record(score: StopScore, log: InputLog): { stop: StopComparison; run: RunComparison | null } {
     this.results[this.index] = score;
     this.attempts[this.index] = (this.attempts[this.index] ?? 0) + 1;
-    const id = this.stop().id;
+    const id = stopKey(this.stop());
     const h = this.progress.stops[id];
     const stop = compareStop(score, h);
     const stops = { ...this.progress.stops, [id]: recordStop(h, score, log) };
@@ -138,6 +162,7 @@ export class RunState {
     this.index = 0;
     this.countedThisRun = [];
     this.leaderboardTotal = null;
+    this.streakResult = null;
     this.results = this.defs.map(() => null);
   }
 }

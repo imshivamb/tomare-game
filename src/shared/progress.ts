@@ -42,7 +42,7 @@ export function fmtDist(cm: number): string {
 }
 
 /** Better = more points; on equal points, closer to the mark. */
-export function isBetterStop(s: StopScore, best: StopRecord | null): boolean {
+export function isBetterStop(s: Pick<StopScore, 'points' | 'offsetCm'>, best: StopRecord | null): boolean {
   if (!best) return true;
   if (s.points !== best.points) return s.points > best.points;
   return Math.abs(s.offsetCm) < Math.abs(best.offsetCm);

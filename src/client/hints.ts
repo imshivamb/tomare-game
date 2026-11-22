@@ -71,3 +71,24 @@ export function takeIntroRequest(): boolean {
     return false;
   }
 }
+
+/** The splash's LEADERBOARD button asks the game to open the leaderboard (one-shot). */
+const LB_REQUEST = 'tomare.leaderboard.request';
+
+export function requestLeaderboard(): void {
+  try {
+    window.localStorage.setItem(LB_REQUEST, '1');
+  } catch {
+    // The leaderboard just won't open from the splash.
+  }
+}
+
+export function takeLeaderboardRequest(): boolean {
+  try {
+    const v = window.localStorage.getItem(LB_REQUEST) === '1';
+    window.localStorage.removeItem(LB_REQUEST);
+    return v;
+  } catch {
+    return false;
+  }
+}

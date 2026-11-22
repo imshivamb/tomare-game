@@ -1,3 +1,4 @@
+/* The inline splash: an LED departure board on hud-900, tokens only, DotGothic16 at 16/32/48. */
 @font-face {
   font-family: 'DotGothic16';
   src: url('fonts/DotGothic16.woff2') format('woff2');
@@ -7,101 +8,135 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  font-family: var(--font-pixel);
+}
+
+html,
+body {
+  height: 100%;
+}
+
+.splash {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 100vh;
+  padding: var(--space-2);
+  background: var(--sky-200);
   color: var(--ink-900);
+  font-family: var(--font-pixel);
+  font-size: var(--fs-16);
+  line-height: 20px;
+  -webkit-font-smoothing: none;
 }
 
-.app {
+.hidden {
+  display: none !important;
+}
+
+.board {
+  width: min(100%, 400px);
+  background: var(--paper-100);
+  box-shadow: var(--shadow-hard);
+  border-bottom: 6px solid var(--yamanote-500);
+}
+
+.board-head {
   display: flex;
-  position: relative;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  height: 100vh;
-  margin: 0;
-  gap: 16px;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: var(--space-1) var(--space-2);
 }
 
-.snoo {
-  object-fit: contain;
-  width: 50%;
-  max-width: 250px;
-  margin: 0 auto;
+.logo {
+  font-size: var(--fs-32);
+  line-height: 36px;
 }
 
-.content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
+.logo-ja {
+  color: var(--stamp-red);
 }
 
-.title {
-  font-size: 1.5em;
-  font-weight: bold;
-  text-align: center;
-}
-
-.description {
-  font-size: 1em;
-  text-align: center;
+.day {
+  font-size: var(--fs-32);
+  line-height: 36px;
   color: var(--ink-500);
 }
 
-.code {
-  background-color: var(--paper-200);
-  padding: 2px 4px;
-  border-radius: 4px;
+.led {
+  margin: 0 var(--space-2) var(--space-2);
+  padding: var(--space-2);
+  background: var(--hud-900);
+  border: 2px solid var(--ink-700);
+  font-variant-numeric: tabular-nums;
 }
 
-.start-button {
-  background-color: var(--stamp-red);
-  color: var(--paper-100);
+.led-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.led-split {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.led-amber {
+  color: var(--led-amber);
+}
+
+.led-green {
+  color: var(--led-green);
+}
+
+.led-dim {
+  color: var(--ink-500);
+}
+
+.blink {
+  animation: blink 1s steps(2) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.depart {
+  width: min(100%, 400px);
+  min-height: 64px;
   border: none;
-  padding: 6px 16px;
-  height: 28px;
-  font-size: 1.1em;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
-}
-
-.footer {
-  position: absolute;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 12px;
-  font-size: 0.8em;
-  color: var(--ink-500);
-}
-
-.docs-link {
+  background: var(--stamp-red);
+  color: var(--paper-100);
+  font-family: var(--font-pixel);
+  font-size: var(--fs-32);
+  box-shadow: var(--shadow-hard);
   cursor: pointer;
 }
 
-.divider {
-  color: var(--paper-200);
+.depart:active,
+.small:active {
+  transform: translate(2px, 2px);
+  box-shadow: var(--shadow-hard-sm);
 }
 
-.splash-buttons {
+.row {
   display: flex;
-  gap: 8px;
-  align-items: center;
+  gap: var(--space-2);
 }
-.help-button {
-  height: 28px;
-  min-width: 28px;
-  padding: 0 8px;
+
+.small {
+  min-height: 36px;
+  padding: 0 var(--space-4);
   border: 2px solid var(--ink-900);
   background: var(--paper-100);
   color: var(--ink-900);
   font-family: var(--font-pixel);
-  font-size: 16px;
+  font-size: var(--fs-16);
+  box-shadow: var(--shadow-hard-sm);
   cursor: pointer;
 }

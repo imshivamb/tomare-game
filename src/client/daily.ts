@@ -1,4 +1,4 @@
-import type { DailyState, SubmitResponse } from '../shared/daily';
+import type { DailyState, Leaderboard, SubmitResponse } from '../shared/daily';
 import type { InputLog } from '../shared/sim/replay';
 
 /**
@@ -36,4 +36,8 @@ export function submitStop(index: number, log: InputLog): Promise<SubmitResponse
 
 export function markIntroSeenOnServer(): void {
   void call<{ ok: boolean }>('/api/intro-seen', { method: 'POST' });
+}
+
+export function fetchLeaderboard(): Promise<Leaderboard | null> {
+  return call<Leaderboard>('/api/leaderboard');
 }

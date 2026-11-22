@@ -166,3 +166,6 @@ export const LAYOUT = {
   wheelX: [21, 31, 129, 139],
   wheelY: 41,
 } as const;
+
+/** Station ids on today's route: Boot preloads only their landmarks. Set before Phaser starts. */
+export const BOOT: { stations: string[] } = { stations: [] };

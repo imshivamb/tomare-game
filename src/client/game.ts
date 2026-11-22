@@ -3,12 +3,13 @@ import { AUTO, Game } from 'phaser';
 import { scorecard } from '../shared/progress';
 import { applyCssTokens } from '../shared/theme';
 import { YAMANOTE } from '../shared/stations';
-import { stampUrl } from './art';
+import { BOOT, stampUrl } from './art';
 import { Sound } from './audio';
 import { RunState } from './run';
 import { Boot } from './scenes/Boot';
 import { Drive } from './scenes/Drive';
-import { fetchDaily } from './daily';
+import { generateRoute } from '../shared/route-gen';
+import { fetchDaily, fetchLeaderboard } from './daily';
 import {
   LIGHT_CYCLE,
   hintSeen,
@@ -16,6 +17,7 @@ import {
   markHintSeen,
   setLightOverride,
   takeIntroRequest,
+  takeLeaderboardRequest,
 } from './hints';
 import { loadProgress, saveProgress } from './storage';
 import { Hud } from './ui';
@@ -64,7 +66,7 @@ async function start(): Promise<void> {
     onShowRun: () => drive.showRunResult(),
     onRunAgain: () => drive.runAgain(),
     onShare: () => {
-      const text = scorecard('Yamanote', run.results, run.total().total);
+      const text = scorecard(`Yamanote #${run.route?.number ?? ''}`, run.results, run.total().total);
       void copy(text).then((ok) => hud.toast(ok ? 'SCORECARD COPIED' : 'COPY FAILED'));
     },
     onStampBook: () =>
@@ -78,6 +80,7 @@ async function start(): Promise<void> {
         })),
       ),
     onHelp: () => drive.openHelp(),
+    onLeaderboard: () => openLeaderboard(),
     onLightCycle: () => {
       const i = LIGHT_CYCLE.indexOf(lightOverride());
       const next = LIGHT_CYCLE[(i + 1) % LIGHT_CYCLE.length] ?? 'auto';
@@ -105,10 +108,19 @@ async function start(): Promise<void> {
     // Falls back to the next font in the stack.
   }
   run.daily = await daily;
+  // Today's route: from the server, or generated locally (same seed) when offline.
+  run.setRoute(run.daily?.route ?? generateRoute(new Date().toISOString().slice(0, 10)));
+  if (run.daily) run.mergeBests(run.daily.bests);
+  BOOT.stations = (run.route?.stops ?? []).map((s) => s.id);
+  const openLeaderboard = () => {
+    hud.showLeaderboard(null);
+    void fetchLeaderboard().then((lb) => hud.showLeaderboard(lb ?? 'offline'));
+  };
   // How to play: the first time (on any device), or when the splash's "?" asked for it.
   const fromSplash = takeIntroRequest();
   if (run.daily?.introSeen) markHintSeen('intro');
   drive.introPending = fromSplash || !hintSeen('intro');
+  if (takeLeaderboardRequest()) openLeaderboard();
   if (run.daily?.dev || new URLSearchParams(window.location.search).has('dev')) {
     hud.showDevTools(true, lightOverride().toUpperCase());
   }
@@ -153,12 +165,14 @@ async function start(): Promise<void> {
         else drive.emergency();
         break;
       case 'Enter':
-        if (hud.introOpen) hud.pressIntro();
+        if (hud.leaderboardOpen) hud.closeLeaderboard();
+        else if (hud.introOpen) hud.pressIntro();
         else if (hud.stampBookOpen) hud.closeStampBook();
         else drive.advance();
         break;
       case 'Escape':
         hud.closeStampBook();
+        hud.closeLeaderboard();
         break;
       case 'KeyR':
         drive.retryStop();

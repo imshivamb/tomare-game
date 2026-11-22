@@ -1,5 +1,7 @@
 import { NOTCH_LABELS, clampNotch, type Notch } from '../shared/sim/notches';
+import type { Leaderboard, StreakView } from '../shared/daily';
 import type { Grade, RunComparison, StopComparison } from '../shared/progress';
+import { EXPRESS_KMH } from '../shared/route-gen';
 import type { RunTotal, StopScore, Tier } from '../shared/sim/score';
 import type { Modifier, Stop } from '../shared/sim/stop';
 import { assetUrl, themedKey } from './art';
@@ -33,6 +35,7 @@ type Handlers = {
   onLightCycle: () => string;
   /** The "?" button: open the how-to-play card. */
   onHelp: () => void;
+  onLeaderboard: () => void;
   onMuteToggle: () => boolean;
   /** First touch anywhere (unlock audio). */
   onFirstInput: () => void;
@@ -172,6 +175,7 @@ export class Hud {
   private readonly lever: HTMLElement;
   private readonly leverHint: HTMLElement;
   private book: HTMLElement | null = null;
+  private lb: HTMLElement | null = null;
   private intro: { el: HTMLElement; start: () => void } | null = null;
   private dragging: number | null = null;
   private unlocked = false;
@@ -419,6 +423,7 @@ export class Hud {
     const m = el('div', 'board-mod', b);
     el('span', `mod-icon mod-${mod.id}`, m, mod.icon);
     el('span', 'mod-label', m, mod.label);
+    if (stop.entrySpeedKmh >= EXPRESS_KMH) el('div', 'board-grade', b, `EXPRESS ENTRY ${stop.entrySpeedKmh} km/h`);
     if (stop.conditions.gradientPermil !== 0) {
       const g = stop.conditions.gradientPermil;
       el('div', 'board-grade', b, g < 0 ? `DOWNHILL ${-g}‰` : `UPHILL ${g}‰`);
@@ -627,13 +632,18 @@ export class Hud {
     peakMult: number;
     grade: Grade;
     compare: RunComparison | null;
-    daily: { counted: number; leaderboardTotal: number | null };
+    title: string;
+    daily: {
+      counted: number;
+      leaderboardTotal: number | null;
+      streak: (StreakView & { milestone: number | null }) | null;
+    };
   }): void {
     this.clearPayoff();
     const r = this.result;
     r.replaceChildren();
     const card = el('div', 'card', r);
-    el('div', 'card-head', card, 'RUN COMPLETE  YAMANOTE');
+    el('div', 'card-head', card, `RUN COMPLETE  ${a.title}`);
     const dl = a.daily;
     if (dl.leaderboardTotal !== null) {
       el('div', 'mode-line mode-daily', card, `DAILY RUN COMPLETE: ${dl.leaderboardTotal} on today's leaderboard`);
@@ -642,6 +652,13 @@ export class Hud {
     } else {
       el('div', 'mode-line', card, 'PRACTICE');
       el('div', 'card-small', card, ONLY_DAILY);
+    }
+    const st = dl.streak;
+    if (st && st.current > 0) {
+      const line = el('div', st.milestone ? 'streak streak-milestone' : 'streak', card);
+      el('span', 'streak-days', line, `${st.current}-DAY STREAK`);
+      if (st.milestone) el('span', 'streak-cheer', line, st.milestone >= 30 ? ' A WHOLE MONTH!' : ' KEEP IT GOING!');
+      el('div', 'card-small', card, `Best ${st.best} days · rest-day pass ${st.passAvailable ? 'ready' : 'used this week'}`);
     }
 
     const squares = el('div', 'squares', card);
@@ -683,6 +700,7 @@ export class Hud {
     }
 
     const minor = el('div', 'buttons-minor', card);
+    el('button', 'btn-small', minor, 'LEADERBOARD').addEventListener('click', () => this.h.onLeaderboard());
     el('button', 'btn-small', minor, 'STAMP BOOK').addEventListener('click', () =>
       this.h.onStampBook(),
     );
@@ -769,6 +787,49 @@ export class Hud {
   hideIntro(): void {
     this.intro?.el.remove();
     this.intro = null;
+  }
+
+  /** Today's top 10 and your rank, over everything else. null = loading. */
+  showLeaderboard(lb: Leaderboard | null | 'offline'): void {
+    this.closeLeaderboard();
+    const wrap = el('div', 'book lb', document.getElementById('app') ?? document.body);
+    this.lb = wrap;
+    const card = el('div', 'card', wrap);
+    el('div', 'card-head', card, lb && lb !== 'offline' ? `TODAY'S LEADERBOARD  #${lb.number}` : "TODAY'S LEADERBOARD");
+    if (lb === null) el('div', 'card-small', card, 'LOADING…');
+    else if (lb === 'offline') el('div', 'card-small', card, 'The leaderboard needs a connection.');
+    else {
+      const table = el('div', 'lb-table', card);
+      const addRow = (r: Leaderboard['top'][number], you: boolean) => {
+        const tr = el('div', you ? 'lb-row lb-you' : 'lb-row', table);
+        el('span', 'lb-rank', tr, `${r.rank}`);
+        el('span', 'lb-name', tr, r.username);
+        el('span', 'lb-total', tr, String(r.total));
+        el('span', `lb-grade grade-${r.grade.toLowerCase()}`, tr, r.grade);
+      };
+      if (lb.top.length === 0) el('div', 'card-small', card, 'No finished runs yet today. Be the first!');
+      for (const r of lb.top) addRow(r, lb.you?.username === r.username);
+      if (lb.you && !lb.top.some((r) => r.username === lb.you?.username)) {
+        el('div', 'lb-gap', table, '⋮');
+        addRow(lb.you, true);
+      }
+      el(
+        'div',
+        'card-small',
+        card,
+        lb.you ? `You are #${lb.you.rank} of ${lb.players}` : `${lb.players} finished today. Finish the daily run to get on it.`,
+      );
+    }
+    el('button', 'btn btn-primary', card, 'BACK').addEventListener('click', () => this.closeLeaderboard());
+  }
+
+  get leaderboardOpen(): boolean {
+    return this.lb !== null;
+  }
+
+  closeLeaderboard(): void {
+    this.lb?.remove();
+    this.lb = null;
   }
 
   get stampBookOpen(): boolean {
