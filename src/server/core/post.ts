@@ -1,15 +1,16 @@
 import { reddit } from '@devvit/web/server';
-import { claimPostSlot, getPostId, getRoute, releasePostSlot, setPostId, type Store } from './daily';
+import { routeFor } from './community';
+import { claimPostSlot, getPostId, releasePostSlot, setPostId, type Store } from './daily';
 
 /**
- * The day's post: "Tomare! #14 · Shibuya → Shinjuku · Rain". At most one per UTC day, whoever
+ * The day's post: "Tomare! #14 · Shibuya → Shinjuku · Rain" (with its bonus, if yesterday unlocked one). At most one per UTC day, whoever
  * asks (the midnight cron, the install trigger, a moderator): the slot is claimed in Redis first.
  */
 export async function createDailyPost(
   store: Store,
   day: string,
 ): Promise<{ status: 'created' | 'exists' | 'busy'; postId: string | null; title: string }> {
-  const route = await getRoute(store, day);
+  const route = await routeFor(store, day);
   const existing = await getPostId(store, day);
   if (existing) return { status: 'exists', postId: existing, title: route.title };
   const token = `${Date.now()}-${Math.floor(Math.random() * 1e9)}`;

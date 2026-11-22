@@ -1,3 +1,4 @@
+import type { Bonus } from './rules';
 import { ROUTE_OVERRIDES, type RouteOverride } from './route-overrides';
 import type { StopDef } from './sim/stop';
 import { station, YAMANOTE, type Station } from './stations';
@@ -29,6 +30,10 @@ export type DailyRoute = {
   lighting?: 'night';
   /** Set when the day is a hand-picked stretch. */
   featured?: boolean;
+  /** Unlocked by yesterday's community goal: a night run, or one bonus stop at the end. */
+  bonus?: Bonus;
+  /** The index of the bonus stop. */
+  bonusStop?: number;
 };
 
 /** Days since 1970-01-01 for a YYYY-MM-DD string (civil calendar, integer maths). */
@@ -189,4 +194,23 @@ export function generateRoute(day: string, salt = 0): DailyRoute {
   );
   const stops = stations.map((st) => rollStop(st, r, { wet: rainy && r() < 0.6, rush: null, express: null }));
   return titled(day, salt, stops, conditionOf(stops));
+}
+
+/**
+ * The day with the bonus yesterday's drivers unlocked: a night run (night lighting), or one bonus
+ * stop, the next station along the way the route was going.
+ */
+export function withBonus(route: DailyRoute, bonus: Bonus): DailyRoute {
+  if (route.bonus) return route;
+  if (bonus === 'night') return { ...route, bonus, lighting: 'night', title: `${route.title} · Night run` };
+  const n = route.stops.length;
+  const last = station(route.stops[n - 1]?.id ?? '');
+  if (!last) return route;
+  const before = route.stops[n - 2]?.id;
+  const st = station(before === last.prev ? last.next : last.prev);
+  if (!st) return route;
+  const stop = rollStop(st, rng(`tomare:${route.day}:${route.salt}:bonus`), { wet: false, rush: null, express: null });
+  const stops = [...route.stops, stop];
+  const t = titled(route.day, route.salt, stops, route.condition);
+  return { ...route, stops, bonus, bonusStop: n, title: `${t.title} · Bonus stop` };
 }

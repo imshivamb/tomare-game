@@ -1,5 +1,5 @@
 import type { Grade, StopHistory } from './progress';
-import type { Level } from './rules';
+import type { Bonus, Level, Rank } from './rules';
 import type { DailyRoute } from './route-gen';
 import { clampNotch } from './sim/notches';
 import { runLog, validateLog, type InputLog } from './sim/replay';
@@ -19,6 +19,31 @@ export type DailyStop = { tier: Tier; offsetCm: number; lateS: number; points: n
 
 export type StreakView = { current: number; best: number; passAvailable: boolean };
 
+/** One of today's best counted drives at a stop, replayed as a ghost train (server-verified log). */
+export type Rival = { username: string; points: number; tier: Tier; log: InputLog };
+
+/** The shared railway: today's subreddit-wide numbers and the community goal. */
+export type RailStats = {
+  /** Drivers who finished today's daily run. */
+  drivers: number;
+  /** Counted daily stops so far. */
+  stops: number;
+  /** Share of daily stops on time (within COMMUNITY.onTimeS); null before the first stop. */
+  onTimePct: number | null;
+  perfects: number;
+  /** Today's goal and the bonus it unlocks for tomorrow. */
+  goal: { target: number; perfects: number; met: boolean; bonus: Bonus };
+  /** The bonus running today (unlocked yesterday), if any. */
+  today: Bonus | null;
+};
+
+export type RankView = {
+  rank: Rank;
+  stops: number;
+  golds: number;
+  next: { rank: Rank; stops: number; golds: number } | null;
+};
+
 export type DailyState = {
   /** UTC day, YYYY-MM-DD. */
   day: string;
@@ -35,9 +60,18 @@ export type DailyState = {
   dev: boolean;
   /** The how-to-play card was seen on any device. */
   introSeen: boolean;
+  /** Per stop: today's best drives (others', up to 3), raced as ghost trains. */
+  rivals: Rival[][];
+  rail: RailStats;
+  rank: RankView | null;
+  /** Set on an old post: its day has gone, so this is practice only. */
+  departed: { todayPostId: string | null } | null;
+  /** The scorecard was already shared to today's post. */
+  shared: boolean;
 };
 
-export type SubmitRequest = { index: number; log: InputLog };
+/** `day` is set by old posts (practice on their own day's route). */
+export type SubmitRequest = { index: number; log: InputLog; day?: string };
 export type SubmitResponse = {
   /** False when this stop was already counted today (or out of order): practice. */
   counted: boolean;
@@ -50,7 +84,13 @@ export type SubmitResponse = {
   leaderboardTotal: number | null;
   /** Set when this finished the daily run. */
   streak: (StreakView & { milestone: number | null }) | null;
+  /** Set when this finished the daily run: the shared railway with your run in it. */
+  rail: RailStats | null;
+  /** Set on a counted stop: your driver rank, and whether this stop promoted you. */
+  rank: (RankView & { changed: boolean }) | null;
 };
+
+export type ShareResponse = { status: 'posted' | 'already' | 'not-finished' | 'failed'; as: 'user' | 'app' | null };
 
 export type LeaderRow = { rank: number; username: string; total: number; grade: Grade };
 export type Leaderboard = { day: string; number: number; top: LeaderRow[]; you: LeaderRow | null; players: number };
@@ -65,6 +105,8 @@ export type SplashState = {
   you: LeaderRow | null;
   /** UTC midnight, ms since epoch: the next train. */
   nextDayAtMs: number;
+  rail: RailStats;
+  rank: RankView | null;
 };
 
 /** The stop index that counts next on the daily run, or null when the daily run is done. */

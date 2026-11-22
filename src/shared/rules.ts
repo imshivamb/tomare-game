@@ -98,3 +98,43 @@ export function levelNeeds(l: Level): string {
 }
 
 export const LEVEL_NAME: Record<Level, string> = { ink: 'INK', silver: 'SILVER', gold: 'GOLD' };
+
+// ---------------------------------------------------------------- the shared railway
+
+/** Driver ranks, lowest first: earned by counted daily stops and gold stamps (both at least). */
+export type Rank = 'Trainee' | 'Driver' | 'Senior Driver' | 'Veteran' | 'Master Driver';
+export const RANKS: readonly { rank: Rank; stops: number; golds: number }[] = [
+  { rank: 'Trainee', stops: 0, golds: 0 },
+  { rank: 'Driver', stops: 10, golds: 0 },
+  { rank: 'Senior Driver', stops: 50, golds: 3 },
+  { rank: 'Veteran', stops: 150, golds: 10 },
+  { rank: 'Master Driver', stops: 300, golds: 20 },
+];
+
+export const COMMUNITY = {
+  /** A daily stop is on time within this many seconds of the timetable (either way). */
+  onTimeS: 2,
+  /** Today's community goal: this many PERFECT daily stops across the subreddit. */
+  goalPerfects: 25,
+  /** How many of today's best drivers race as ghosts at each stop. */
+  rivals: 3,
+} as const;
+
+export function rankFor(stops: number, golds: number): Rank {
+  let r: Rank = 'Trainee';
+  for (const x of RANKS) if (stops >= x.stops && golds >= x.golds) r = x.rank;
+  return r;
+}
+
+/** What the next rank needs, or null at the top. */
+export function nextRank(stops: number, golds: number): { rank: Rank; stops: number; golds: number } | null {
+  const i = RANKS.findIndex((x) => x.rank === rankFor(stops, golds));
+  return RANKS[i + 1] ?? null;
+}
+
+/** Tomorrow's bonus when today's goal is met: a night run on even day numbers, a bonus stop on odd. */
+export type Bonus = 'night' | 'extra';
+export function bonusFor(dayNumber: number): Bonus {
+  return dayNumber % 2 === 0 ? 'night' : 'extra';
+}
+export const BONUS_NAME: Record<Bonus, string> = { night: 'NIGHT RUN', extra: 'BONUS STOP' };

@@ -15,6 +15,15 @@ import type { InputLog } from '../../shared/sim/replay';
 import { validateLog } from '../../shared/sim/replay';
 import { multipliers, TIERS } from '../../shared/sim/score';
 import { LEVELS, RULES, type Level } from '../../shared/rules';
+import {
+  railStats,
+  recordDriverStop,
+  recordRailDriver,
+  recordRailStop,
+  recordRival,
+  routeFor,
+  setPostDay,
+} from './community';
 import { addStamp, emptyStampBook, parseStampEntry, type StampBook } from '../../shared/stamps';
 import {
   emptyStreak,
@@ -31,7 +40,8 @@ import {
  *   stamps:{userId}       hash, field = station id, value = { level, count } JSON
  *   stats:stops           hash: counters of all counted daily stops (total, none, ink, silver, gold)
  *   stats:stops:{day}     the same for one day
- *   stoplog:{day}         hash, field = userId:index, value = { station, cm, lateS, tier, level } JSON
+ *   stoplog:{day}         hash, field = userId:index, value = { username, station, cm, lateS, tier, level } JSON
+ * The community keys (rivals, the shared railway, bonuses, ranks) are in community.ts.
  *   bests:{userId}        hash, field = stopKey, value = StopHistory JSON (+ simVersion)
  *   streak:{userId}       StreakState JSON
  *   lb:{day}              sorted set, member = username, score = run total (finished daily runs)
@@ -189,9 +199,9 @@ export async function loadBests(store: Store, userId: string, keys: string[]): P
  */
 export async function submitStop(
   store: Store,
-  a: { day: string; userId: string; username: string; index: number; log: InputLog },
+  a: { day: string; userId: string; username: string; index: number; log: InputLog; practiceOnly?: boolean },
 ): Promise<SubmitResponse | null> {
-  const route = await getRoute(store, a.day);
+  const route = await routeFor(store, a.day);
   const def = route.stops[a.index];
   if (!def) return null;
   const score = replayStop(def, a.log);
@@ -204,14 +214,15 @@ export async function submitStop(
 
   const stops = await loadDailyStops(store, a.day, a.userId, route.stops.length);
   let stamps = await loadStamps(store, a.userId);
-  if (nextDailyIndex(stops) !== a.index) {
-    return { counted: false, score, stamp: null, stamps, leaderboardTotal: null, streak: null };
+  if (a.practiceOnly || nextDailyIndex(stops) !== a.index) {
+    return { counted: false, score, stamp: null, stamps, leaderboardTotal: null, streak: null, rail: null, rank: null };
   }
   const key = dailyKey(a.day, a.userId);
   await store.hSet(key, { [String(a.index)]: JSON.stringify(toDailyStop(score)) });
   await store.expire(key, DAILY_TTL_S);
 
   await logDailyStop(store, a.day, `${a.userId}:${a.index}`, {
+    username: a.username,
     station: def.id,
     cm: score.offsetCm,
     lateS: score.lateS,
@@ -219,16 +230,23 @@ export async function submitStop(
     level: score.level,
   });
 
+  // The shared railway: today's numbers, this drive as a ghost for others, your driver rank.
+  await recordRival(store, a.day, a.index, a.username, score, a.log);
+  await recordRailStop(store, a.day, score);
+
   let stamp: SubmitResponse['stamp'] = null;
+  const before = stamps;
   const st = addStamp(stamps, def.id, score.level);
   if (st.level) {
     stamps = st.book;
     await store.hSet(stampsKey(a.userId), { [def.id]: JSON.stringify(st.book.stamps[def.id]) });
     stamp = { stationId: def.id, level: st.level, isNew: st.isNew, upgraded: st.upgraded };
   }
+  const rank = await recordDriverStop(store, a.userId, before, stamps);
 
   let leaderboardTotal: number | null = null;
   let streak: SubmitResponse['streak'] = null;
+  let rail: SubmitResponse['rail'] = null;
   stops[a.index] = toDailyStop(score);
   if (nextDailyIndex(stops) === null) {
     leaderboardTotal = dailyTotal(stops);
@@ -236,8 +254,10 @@ export async function submitStop(
     const r = recordCompletion(await loadStreak(store, a.userId), a.day);
     await store.set(streakKey(a.userId), JSON.stringify(r.state));
     streak = { ...streakView(r.state, a.day), milestone: r.milestone };
+    await recordRailDriver(store, a.day);
+    rail = await railStats(store, a.day);
   }
-  return { counted: true, score, stamp, stamps, leaderboardTotal, streak };
+  return { counted: true, score, stamp, stamps, leaderboardTotal, streak, rail, rank };
 }
 
 /** Points per stop times the run multiplier (from the tiers before it). */
@@ -248,7 +268,7 @@ export function dailyTotal(stops: readonly (DailyStop | null)[]): number {
 
 // ---------------------------------------------------------------- stamp stats
 
-type StopLog = { station: string; cm: number; lateS: number; tier: string; level: Level | null };
+type StopLog = { username: string; station: string; cm: number; lateS: number; tier: string; level: Level | null };
 
 /** Every counted daily stop: its result in the day's log, and the level counters (all time and per day). */
 async function logDailyStop(store: Store, day: string, field: string, e: StopLog): Promise<void> {
@@ -330,8 +350,10 @@ export async function claimPostSlot(store: Store, day: string, token: string): P
   return (await store.get(postKey(day))) === mine;
 }
 
+/** The day's post id, and the post's day (old posts play their own day). */
 export async function setPostId(store: Store, day: string, postId: string): Promise<void> {
   await store.set(postKey(day), postId);
+  await setPostDay(store, postId, day);
 }
 
 export async function getPostId(store: Store, day: string): Promise<string | null> {
