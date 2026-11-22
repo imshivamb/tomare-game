@@ -120,6 +120,8 @@ export const FONT = {
 export type FontSize = 16 | 32 | 48 | 64;
 
 export const SPACE = { 1: 4, 2: 8, 4: 16, 6: 24, 8: 32 } as const;
+/** Pixel UI is square; the lever handle and chips may use radius-1, the dial and stamps are round. */
+export const RADIUS = { 0: '0px', 1: '2px', full: '50%' } as const;
 export const SHADOW = {
   hard: `4px 4px 0 ${PALETTE['ink-900']}`,
   hardSm: `2px 2px 0 ${PALETTE['ink-900']}`,
@@ -136,6 +138,7 @@ export function applyCssTokens(root: Styled, theme: ThemeId = 'day'): void {
   for (const [k, v] of Object.entries(TIER_COLOR)) s.setProperty(`--tier-${k.toLowerCase()}`, v);
   for (const f of FONT.sizes) s.setProperty(`--fs-${f}`, `${f}px`);
   for (const [k, v] of Object.entries(SPACE)) s.setProperty(`--space-${k}`, `${v}px`);
+  for (const [k, v] of Object.entries(RADIUS)) s.setProperty(`--radius-${k}`, v);
   s.setProperty('--shadow-hard', SHADOW.hard);
   s.setProperty('--shadow-hard-sm', SHADOW.hardSm);
   s.setProperty('--font-pixel', FONT.family);

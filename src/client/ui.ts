@@ -92,6 +92,33 @@ export function nearMissText(sc: StopScore): string | null {
   return nm.unit === 'cm' ? `${nm.by} cm off ${nm.tier}` : `${nm.by.toFixed(1)} s off ${nm.tier}`;
 }
 
+/** Speed dial: 0..60 km/h over a 240° sweep (−120° … +120°, 0° = up). */
+const DIAL_MAX = 60;
+function dialAngle(kmh: number): number {
+  return -120 + (Math.max(0, Math.min(DIAL_MAX, kmh)) / DIAL_MAX) * 240;
+}
+
+/** Dial face: ticks every 5 km/h, long ticks and labels every 20. Colours from CSS classes. */
+function dialFace(): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 96 96');
+  svg.setAttribute('class', 'dial-face');
+  for (let v = 0; v <= DIAL_MAX; v += 5) {
+    const a = (dialAngle(v) * Math.PI) / 180;
+    const major = v % 20 === 0;
+    const r0 = major ? 34 : 38;
+    const line = document.createElementNS(NS, 'line');
+    line.setAttribute('x1', String(48 + Math.sin(a) * r0));
+    line.setAttribute('y1', String(48 - Math.cos(a) * r0));
+    line.setAttribute('x2', String(48 + Math.sin(a) * 43));
+    line.setAttribute('y2', String(48 - Math.cos(a) * 43));
+    line.setAttribute('class', major ? 'tick tick-major' : 'tick');
+    svg.appendChild(line);
+  }
+  return svg;
+}
+
 const pct = (m: number, range: number) => Math.max(0, Math.min(100, (m / range) * 100));
 
 export class Hud {
@@ -100,6 +127,10 @@ export class Hud {
   private readonly notchEls: HTMLElement[] = [];
   private readonly speed: HTMLElement;
   private readonly notchLabel: HTMLElement;
+  private readonly needle: HTMLElement;
+  private readonly ledName: HTMLElement;
+  private readonly ledDue: HTMLElement;
+  private readonly handle: HTMLElement;
   private readonly clock: HTMLElement;
   private readonly dist: HTMLElement;
   private readonly slip: HTMLElement;
@@ -161,17 +192,24 @@ export class Hud {
     this.guideLine = el('div', 'guide-line', mid, '');
     this.slip = el('div', 'slip-warn hidden', mid, 'WHEEL SLIP');
 
-    // Compact chips in the top corners.
+    // Top-left: the round speed dial (needle + the number, the biggest thing in the HUD).
     const left = el('div', 'chips chips-left', this.panel);
-    const sp = el('div', 'chip chip-speed', left);
-    this.speed = el('span', 'chip-big', sp, '0');
-    el('span', 'chip-unit', sp, 'km/h');
-    this.notchLabel = el('span', 'chip-notch', sp, 'N');
+    const dial = el('div', 'dial', left);
+    dial.appendChild(dialFace());
+    this.needle = el('div', 'dial-needle', dial);
+    this.speed = el('div', 'dial-speed', dial, '0');
+    el('div', 'dial-unit', dial, 'km/h');
+    this.notchLabel = el('div', 'dial-notch', dial, 'N');
     this.runLine = el('div', 'chip chip-dim', left, '');
 
+    // Top-right: the LED departure board (station, timetable, countdown, distance), multiplier.
     const right = el('div', 'chips chips-right', this.panel);
-    this.clock = el('div', 'chip chip-clock', right, '');
-    this.dist = el('div', 'chip', right, '');
+    const led = el('div', 'led', right);
+    this.ledName = el('div', 'led-row led-name', led, '');
+    const due = el('div', 'led-row', led);
+    this.ledDue = el('span', 'led-dim', due, '');
+    this.clock = el('span', 'led-clock', due, '');
+    this.dist = el('div', 'led-row', led, '');
     this.mult = el('div', 'chip mult', right, '\u00d71');
 
     const mute = el('button', 'mute', this.panel, 'SOUND ON');
@@ -182,8 +220,12 @@ export class Hud {
     // Lever: N at the top, EB at the bottom, on the right edge for the thumb.
     this.lever = el('div', 'lever', this.panel);
     NOTCH_LABELS.forEach((label, i) => {
-      this.notchEls.push(el('div', i === 8 ? 'notch notch-eb' : 'notch', this.lever, label));
+      const row = el('div', i === 8 ? 'notch notch-eb' : 'notch', this.lever);
+      this.notchEls.push(el('span', 'notch-label', row, label));
     });
+    el('div', 'lever-slot', this.lever);
+    this.handle = el('div', 'lever-handle', this.lever);
+    for (let i = 0; i < 3; i++) el('i', '', this.handle);
     this.leverHint = el('div', 'lever-hint hidden', this.panel);
     for (let i = 0; i < 3; i++) el('i', '', this.leverHint);
     this.lever.addEventListener('pointerdown', (e) => {
@@ -262,6 +304,8 @@ export class Hud {
 
   setNotch(n: Notch): void {
     this.notchEls.forEach((e, i) => e.classList.toggle('active', i === n));
+    this.handle.style.top = `${(n / NOTCH_LABELS.length) * 100}%`;
+    this.handle.classList.toggle('handle-eb', n === 8);
     this.notchLabel.textContent = NOTCH_LABELS[n];
     restart(this.lever, 'kick'); // 1 frame, 1 px, on the lever only
   }
@@ -269,9 +313,10 @@ export class Hud {
   setDrive(r: DriveReadouts): void {
     this.speed.textContent =
       r.speedKmh < 1 && r.speedKmh > 0 ? '<1' : String(Math.round(r.speedKmh));
+    this.needle.style.transform = `rotate(${Math.round(dialAngle(r.speedKmh))}deg)`;
     const d = r.dueInS;
     this.clock.textContent = d >= 0 ? `${d.toFixed(1)} s` : `LATE ${fmtS(-d)}`;
-    this.dist.textContent = r.toMarkM === null ? 'MARK --' : `MARK ${Math.round(r.toMarkM)} m`;
+    this.dist.textContent = r.toMarkM === null ? 'MARK  --' : `MARK  ${Math.round(r.toMarkM)} m`;
     this.clock.classList.toggle('warn', d < 5);
     this.slip.classList.toggle('hidden', !r.slipping);
     this.guideLine.textContent = r.guide ?? '';
@@ -317,6 +362,8 @@ export class Hud {
   }
 
   showBoard(stop: Stop, mod: Modifier, index: number, count: number, atStake: number): void {
+    this.ledName.textContent = `${stop.nameJa} ${stop.name.toUpperCase()}`;
+    this.ledDue.textContent = `ARR ${stop.timetableS.toFixed(1)}`;
     const b = this.board;
     b.replaceChildren();
     el('div', 'board-count', b, `STOP ${index + 1} / ${count}`);

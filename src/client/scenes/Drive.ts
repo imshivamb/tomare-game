@@ -336,20 +336,17 @@ export class Drive extends Scene {
       if (Math.abs(x + 2 - markX) < 16) continue;
       this.add.image(x, L.pillarY, themedKey(THEMED.pillar, t)).setOrigin(0, 0).setDepth(2.6);
     }
-    const boardX = markX - 100 - L.boardW / 2;
+    // The name board hangs between two pillars, about 100 px behind the mark.
+    const boardMid = pStart + 96 + 96 * Math.round((markX - 100 - pStart - 96) / 96) + 2;
+    const boardX = boardMid - L.boardW / 2;
     this.add.image(boardX, L.boardY, SPRITES.board.key).setOrigin(0, 0).setDepth(1.65);
     const text = (y: number, s: string) =>
       this.add
-        .text(boardX + L.boardW / 2, y, s, {
-          fontFamily: '"DotGothic16"',
-          fontSize: '16px',
-          color: TEXT.board,
-          resolution: 1,
-        })
+        .image(boardX + L.boardW / 2, y, this.pixelText(s, TEXT.board))
         .setOrigin(0.5, 0)
         .setDepth(1.66);
-    text(L.boardY + 4, st.nameJa);
-    text(L.boardY + 19, st.name);
+    text(L.boardY + 5, st.nameJa);
+    text(L.boardY + 20, st.name);
 
     this.add
       .image(markX - L.stopMarkFootX, L.stopMarkY, SPRITES.stopMark.key)
@@ -398,6 +395,30 @@ export class Drive extends Scene {
     this.straps = new Straps(this, cars, this.train);
     // The judged door gets a small pointer in the mark's orange.
     this.train.add(this.add.image(0, -1, SPRITES.doorMarker.key).setOrigin(0.5, 1));
+  }
+
+  /** DotGothic16 at 16 px drawn to a canvas texture with hard alpha (no anti-aliased edges). */
+  private pixelText(s: string, fill: string): string {
+    const key = `text-${fill}-${s}`;
+    if (this.textures.exists(key)) return key;
+    const font = '16px "DotGothic16"';
+    const probe = document.createElement('canvas').getContext('2d');
+    if (!probe) return '__MISSING';
+    probe.font = font;
+    const w = Math.max(1, Math.ceil(probe.measureText(s).width));
+    const tex = this.textures.createCanvas(key, w, 16);
+    if (!tex) return '__MISSING';
+    const ctx = tex.getContext();
+    ctx.font = font;
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = fill;
+    ctx.fillText(s, 0, 0);
+    const img = ctx.getImageData(0, 0, w, 16);
+    const a = img.data;
+    for (let i = 3; i < a.length; i += 4) a[i] = (a[i] ?? 0) >= 110 ? 255 : 0;
+    ctx.putImageData(img, 0, 0);
+    tex.refresh();
+    return key;
   }
 
   /** Parallax: a layer with factor f is offset by (camera − mark)·(1 − f), so at the stop every

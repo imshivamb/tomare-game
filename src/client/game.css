@@ -185,7 +185,7 @@ button {
   }
 }
 
-/* ---------- chips in the top corners ---------- */
+/* ---------- top corners: speed dial (left), LED board + multiplier (right) ---------- */
 .chips {
   position: absolute;
   top: 52px;
@@ -210,24 +210,105 @@ button {
   white-space: nowrap;
   line-height: 20px;
 }
-.chip-speed {
-  line-height: 32px;
-}
-.chip-big {
-  font-size: var(--fs-32);
-}
-.chip-unit {
-  margin-left: 2px;
-}
-.chip-notch {
-  margin-left: var(--space-2);
-  color: var(--led-green);
-}
 .chip-dim {
   color: var(--ink-500);
 }
-.chip-clock.warn {
+
+.dial {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-full);
+  background: var(--hud-900);
+  border: 2px solid var(--ink-700);
+  box-shadow: var(--shadow-hard-sm);
+  box-sizing: border-box;
+}
+.dial-face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.tick {
+  stroke: var(--ink-500);
+  stroke-width: 2;
+}
+.tick-major {
+  stroke: var(--paper-100);
+}
+.dial-needle {
+  /* Only the outer part of the needle, so the number in the middle stays clear. */
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: 4px;
+  height: 14px;
+  margin-left: -2px;
+  background: var(--led-amber);
+  transform-origin: 50% 40px;
+}
+.dial-speed {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 38px;
+  text-align: center;
+  font-size: var(--fs-32);
+  line-height: 32px;
+  color: var(--paper-100);
+  text-shadow: var(--shadow-hard-sm);
+  font-variant-numeric: tabular-nums;
+}
+.dial-unit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 66px;
+  text-align: center;
+  line-height: 16px;
+  color: var(--ink-500);
+}
+.dial-notch {
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  transform: translateX(-50%);
+  padding: 0 var(--space-1);
+  background: var(--hud-900);
+  color: var(--led-green);
+  line-height: 18px;
+  box-shadow: var(--shadow-hard-sm);
+}
+.chips-left .chip-dim {
+  margin-top: var(--space-2);
+}
+
+/* LED departure board: amber and green dots on near-black. */
+.led {
+  padding: var(--space-1) var(--space-2);
+  background: var(--hud-900);
+  border: 2px solid var(--ink-700);
+  box-shadow: var(--shadow-hard-sm);
+  color: var(--led-amber);
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.led-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.led-name {
+  color: var(--led-green);
+}
+.led-dim {
+  color: var(--ink-500);
+}
+.led-clock.warn {
   color: var(--mark-500);
+  animation: blink 0.5s steps(2) infinite;
 }
 
 /* ---------- multiplier (a chip) ---------- */
@@ -283,12 +364,12 @@ button {
   opacity: 0.8;
 }
 
-/* ---------- brake lever: bottom-right over the scene, thumb-sized ---------- */
+/* ---------- brake lever: hardware, bottom-right over the scene, thumb-sized ---------- */
 .lever {
   position: absolute;
   right: var(--space-2);
   bottom: var(--space-2);
-  width: 80px;
+  width: 88px;
   /* Starts below the platform edge (57% of the screen) so it never covers the train or the mark. */
   height: min(34vh, 320px);
   display: flex;
@@ -296,6 +377,7 @@ button {
   background: var(--hud-900);
   border: 2px solid var(--ink-700);
   box-shadow: var(--shadow-hard-sm);
+  box-sizing: border-box;
   touch-action: none;
   cursor: ns-resize;
   opacity: 0.6;
@@ -365,23 +447,61 @@ button {
   flex: 1;
   display: flex;
   align-items: center;
-  justify-content: center;
-  border-bottom: 2px solid var(--ink-700);
-  color: var(--ink-500);
+  padding-left: var(--space-1);
+  border-bottom: 1px solid var(--ink-700);
 }
-.notch:last-child {
+.notch:nth-last-child(3) {
   border-bottom: none;
 }
-.notch-eb {
+.notch-label {
+  color: var(--ink-500);
+  line-height: 16px;
+}
+.notch-eb .notch-label {
   color: var(--result-fail);
 }
-.notch.active {
-  background: var(--led-amber);
-  color: var(--hud-900);
+.notch-label.active {
+  color: var(--led-amber);
 }
-.notch-eb.active {
+.notch-eb .notch-label.active {
+  color: var(--result-fail);
+}
+/* The slot the handle rides in. */
+.lever-slot {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  right: 22px;
+  width: 4px;
+  background: var(--ink-900);
+  box-shadow: 0 0 0 1px var(--ink-700);
+}
+/* The handle: a tactile-yellow grip that snaps from notch to notch. */
+.lever-handle {
+  position: absolute;
+  right: 4px;
+  width: 40px;
+  height: calc(100% / 9);
+  top: 0;
+  box-sizing: border-box;
+  border: 2px solid var(--ink-900);
+  background: var(--tactile-400);
+  box-shadow: var(--shadow-hard-sm);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 var(--space-1);
+  pointer-events: none;
+}
+.lever-handle i {
+  display: block;
+  height: 2px;
+  background: var(--ink-900);
+  opacity: 0.35;
+}
+.lever-handle.handle-eb {
   background: var(--result-fail);
-  color: var(--paper-100);
 }
 
 /* ---------- station board ---------- */
@@ -597,7 +717,11 @@ button {
   flex-shrink: 0;
 }
 .card-head {
-  color: var(--ink-500);
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-2);
+  padding: var(--space-1) var(--space-4);
+  background: var(--yamanote-500);
+  color: var(--paper-100);
+  border-bottom: 2px dashed var(--paper-100);
 }
 .stamp {
   display: inline-block;
