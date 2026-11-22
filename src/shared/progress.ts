@@ -19,7 +19,8 @@ export type StopRecord = {
   log: InputLog;
 };
 
-export type StopHistory = { best: StopRecord | null; points: number[] };
+/** `last` is the previous attempt, for "Better than last try!". Optional: older saves lack it. */
+export type StopHistory = { best: StopRecord | null; points: number[]; last?: { points: number; offsetCm: number } };
 export type RunHistory = { best: number | null; totals: number[] };
 export type Progress = {
   simVersion: number;
@@ -40,12 +41,6 @@ export function fmtDist(cm: number): string {
   return a >= 100 ? `${(a / 100).toFixed(1)} m` : `${a} cm`;
 }
 
-function ordinal(n: number): string {
-  const v = n % 100;
-  if (v >= 11 && v <= 13) return `${n}th`;
-  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
-}
-
 /** Better = more points; on equal points, closer to the mark. */
 export function isBetterStop(s: StopScore, best: StopRecord | null): boolean {
   if (!best) return true;
@@ -53,42 +48,42 @@ export function isBetterStop(s: StopScore, best: StopRecord | null): boolean {
   return Math.abs(s.offsetCm) < Math.abs(best.offsetCm);
 }
 
+export type CompareKind = 'first' | 'best' | 'matched' | 'better' | 'off';
+
 export type StopComparison = {
+  kind: CompareKind;
   first: boolean;
+  /** An all-time best (never on the first attempt). */
   newBest: boolean;
-  /** 1 = best ever. */
-  rank: number;
-  /** One line comparing this stop to your best, always present. */
-  line: string;
-  /** Only on a new best: how much better. */
+  /** One line comparing this stop to before; null on the first attempt (nothing to compare). */
+  line: string | null;
+  /** On a new best or a better-than-last try: by how much. */
   improvement: string | null;
 };
 
+/** "2.1 m closer" / "+120 pts": what makes `s` better than a previous result. */
+function gain(s: StopScore, than: { points: number; offsetCm: number }): string {
+  const dCm = Math.abs(than.offsetCm) - Math.abs(s.offsetCm);
+  return dCm > 0 ? `${fmtDist(dCm)} closer` : `+${s.points - than.points} pts`;
+}
+
 export function compareStop(s: StopScore, h: StopHistory | undefined): StopComparison {
   const best = h?.best ?? null;
-  const pts = h?.points ?? [];
-  if (!best) {
-    return { first: true, newBest: false, rank: 1, line: 'First run at this stop', improvement: null };
+  if (!best) return { kind: 'first', first: true, newBest: false, line: null, improvement: null };
+  const base = { first: false, newBest: false, improvement: null };
+  if (isBetterStop(s, best)) {
+    const g = gain(s, best);
+    return { ...base, kind: 'best', newBest: true, line: 'NEW BEST!', improvement: `${g} than your best` };
   }
-  const newBest = isBetterStop(s, best);
-  const rank = newBest ? 1 : 1 + pts.filter((p) => p > s.points).length + (s.points === best.points ? 1 : 0);
   const dCm = Math.abs(best.offsetCm) - Math.abs(s.offsetCm);
-  const dPts = s.points - best.points;
-
-  let improvement: string | null = null;
-  if (newBest) {
-    improvement = dCm > 0 ? `${fmtDist(dCm)} closer than your best` : `+${dPts} pts over your best`;
+  if (s.points === best.points && dCm === 0) return { ...base, kind: 'matched', line: 'Matched your best' };
+  const last = h?.last;
+  if (last && isBetterStop(s, { ...best, ...last })) {
+    const g = gain(s, last);
+    return { ...base, kind: 'better', line: `Better than last try! ${g}`, improvement: g };
   }
-
-  const tie = !newBest && s.points === best.points && dCm === 0;
-  let line: string;
-  if (newBest) line = 'Best stop ever!';
-  else if (tie) line = 'Matched your best';
-  else if (rank <= 3) line = `${ordinal(rank)} best stop ever`;
-  else if (dCm < 0) line = `${fmtDist(-dCm)} off your best`;
-  else line = `${-dPts} pts off your best`;
-
-  return { first: false, newBest, rank, line, improvement };
+  const line = dCm < 0 ? `${fmtDist(-dCm)} off your best` : `${best.points - s.points} pts off your best`;
+  return { ...base, kind: 'off', line };
 }
 
 export function recordStop(h: StopHistory | undefined, s: StopScore, log: InputLog): StopHistory {
@@ -97,28 +92,29 @@ export function recordStop(h: StopHistory | undefined, s: StopScore, log: InputL
   const best = isBetterStop(s, prev.best)
     ? { points: s.points, offsetCm: s.offsetCm, lateS: s.lateS, tier: s.tier, comfort: s.comfort, log }
     : prev.best;
-  return { best, points };
+  return { best, points, last: { points: s.points, offsetCm: s.offsetCm } };
 }
 
-export type RunComparison = { first: boolean; newBest: boolean; line: string; improvement: string | null };
+export type RunComparison = {
+  kind: CompareKind;
+  first: boolean;
+  newBest: boolean;
+  line: string | null;
+  improvement: string | null;
+};
 
 export function compareRun(total: number, h: RunHistory): RunComparison {
-  if (h.best === null) return { first: true, newBest: false, line: 'First full run', improvement: null };
+  const base = { first: false, newBest: false, improvement: null };
+  if (h.best === null) return { ...base, kind: 'first', first: true, line: null };
   if (total > h.best) {
-    return {
-      first: false,
-      newBest: true,
-      line: 'Best run ever!',
-      improvement: `+${total - h.best} pts over your best`,
-    };
+    return { ...base, kind: 'best', newBest: true, line: 'NEW BEST RUN!', improvement: `+${total - h.best} pts over your best` };
   }
-  const rank = 1 + h.totals.filter((t) => t > total).length;
-  return {
-    first: false,
-    newBest: false,
-    line: rank <= 3 ? `${ordinal(rank)} best run` : `${h.best - total} pts off your best`,
-    improvement: null,
-  };
+  if (total === h.best) return { ...base, kind: 'matched', line: 'Matched your best run' };
+  const last = h.totals[h.totals.length - 1];
+  if (last !== undefined && total > last) {
+    return { ...base, kind: 'better', line: `Better than last run! +${total - last} pts`, improvement: `+${total - last} pts` };
+  }
+  return { ...base, kind: 'off', line: `${h.best - total} pts off your best` };
 }
 
 export function recordRun(h: RunHistory, total: number): RunHistory {

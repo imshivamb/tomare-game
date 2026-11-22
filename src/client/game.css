@@ -66,7 +66,7 @@ button {
   pointer-events: auto;
 }
 
-/* ---------- track strip: a thin bar across the top ---------- */
+/* ---------- track strip: a thin bar across the top, with the run progress ---------- */
 .strip {
   position: absolute;
   top: var(--space-1);
@@ -75,9 +75,35 @@ button {
   padding: var(--space-1);
   background: var(--hud-900);
   box-shadow: var(--shadow-hard-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--led-amber);
+  white-space: nowrap;
+  line-height: 16px;
+}
+.progress-dots {
+  display: flex;
+  gap: 2px;
+}
+.dot {
+  display: block;
+  width: 8px;
+  height: 8px;
+  background: var(--ink-700);
+}
+.dot-now {
+  background: var(--hud-900);
+  box-shadow: inset 0 0 0 2px var(--led-amber);
 }
 .strip-track {
   position: relative;
+  flex: 1;
   height: 8px;
   background: var(--ink-700);
 }
@@ -274,6 +300,54 @@ button {
   cursor: ns-resize;
   opacity: 0.6;
   transition: opacity 0.15s steps(2);
+}
+.lever-hint {
+  position: absolute;
+  right: 92px;
+  bottom: calc(var(--space-2) + min(34vh, 320px) * 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: hintdrag 1.1s steps(6) infinite;
+}
+/* Chevrons pointing down: "drag the lever down". */
+.lever-hint i {
+  display: block;
+  width: 0;
+  height: 0;
+  border-left: 10px solid transparent;
+  border-right: 10px solid transparent;
+  border-top: 10px solid var(--paper-100);
+  margin-top: -2px;
+  filter: drop-shadow(2px 2px 0 var(--ink-900));
+}
+.lever-hint i:nth-child(2) {
+  opacity: 0.7;
+}
+.lever-hint i:nth-child(3) {
+  opacity: 0.4;
+}
+@keyframes hintdrag {
+  0% {
+    transform: translateY(-24px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+.lever.hinting {
+  opacity: 1;
+  animation: hintpulse 0.8s steps(2) infinite;
+}
+@keyframes hintpulse {
+  50% {
+    box-shadow: 0 0 0 3px var(--paper-100);
+  }
 }
 .lever.held,
 .lever:hover {
@@ -626,10 +700,36 @@ button {
   margin-top: var(--space-2);
   color: var(--stamp-indigo);
 }
-.buttons {
+.compare-better {
+  font-size: var(--fs-32);
+  line-height: 36px;
+  color: var(--stamp-indigo);
+}
+.buttons-minor {
   display: flex;
+  justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-4);
+}
+.btn-small {
+  min-height: 40px;
+  min-width: 96px;
+  padding: 0 var(--space-4);
+  background: var(--paper-200);
+  color: var(--ink-900);
+  border: 2px solid var(--ink-900);
+  cursor: pointer;
+  box-shadow: var(--shadow-hard-sm);
+}
+.btn-small:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+.card > .btn-primary {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-2);
+  min-height: 72px;
 }
 .btn {
   min-height: 64px;

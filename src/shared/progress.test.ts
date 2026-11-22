@@ -33,38 +33,41 @@ function score(points: number, offsetCm: number, tier: StopScore['tier'] = 'GREA
 }
 
 describe('stop bests', () => {
-  it('first run is not a "new best", just a first', () => {
+  it('says nothing on the first attempt', () => {
     const c = compareStop(score(700, 20), undefined);
-    expect(c.first).toBe(true);
-    expect(c.newBest).toBe(false);
-    expect(c.line).toBe('First run at this stop');
+    expect(c).toMatchObject({ first: true, newBest: false, kind: 'first', line: null, improvement: null });
   });
 
-  it('a better stop is a NEW BEST with the improvement in cm', () => {
+  it('an all-time best is NEW BEST with the improvement in cm', () => {
     const h = recordStop(undefined, score(700, 45), []);
     const c = compareStop(score(1000, 7, 'PERFECT'), h);
     expect(c.newBest).toBe(true);
+    expect(c.line).toBe('NEW BEST!');
     expect(c.improvement).toBe('38 cm closer than your best');
-    expect(c.line).toBe('Best stop ever!');
   });
 
-  it('ranks runner-up stops and measures the gap', () => {
-    let h: StopHistory | undefined;
-    for (const [p, cm] of [
-      [1000, 3],
-      [700, 25],
-      [400, 80],
-      [400, 90],
-    ] as const) {
-      h = recordStop(h, score(p, cm), []);
-    }
-    expect(compareStop(score(900, 12), h).line).toBe('2nd best stop ever');
-    expect(compareStop(score(150, -113), h).line).toBe('1.1 m off your best');
+  it('better than the last try (but not a best)', () => {
+    let h = recordStop(undefined, score(1000, 3), []);
+    h = recordStop(h, score(150, -330), []);
+    const c = compareStop(score(400, 120), h);
+    expect(c).toMatchObject({ kind: 'better', newBest: false, line: 'Better than last try! 2.1 m closer' });
   });
 
-  it('an identical stop matches your best (not "2nd best")', () => {
+  it('worse than both: a small gap to your best', () => {
+    let h = recordStop(undefined, score(1000, 3), []);
+    h = recordStop(h, score(400, 80), []);
+    const c = compareStop(score(150, -113), h);
+    expect(c).toMatchObject({ kind: 'off', line: '1.1 m off your best' });
+  });
+
+  it('an identical stop matches your best', () => {
     const h = recordStop(undefined, score(1182, -1, 'PERFECT'), []);
     expect(compareStop(score(1182, -1, 'PERFECT'), h).line).toBe('Matched your best');
+  });
+
+  it('older saves without a last try still compare', () => {
+    const h: StopHistory = { best: { points: 1000, offsetCm: 3, lateS: 0, tier: 'PERFECT', comfort: 90, log: [] }, points: [1000] };
+    expect(compareStop(score(400, 80), h).kind).toBe('off');
   });
 
   it('keeps the best drive log for the ghost', () => {
@@ -72,16 +75,19 @@ describe('stop bests', () => {
     const h = recordStop(recordStop(undefined, score(700, 20), log), score(400, 90), []);
     expect(h.best?.log).toEqual(log);
     expect(h.points).toEqual([700, 400]);
+    expect(h.last).toEqual({ points: 400, offsetCm: 90 });
   });
 });
 
 describe('run bests and grade', () => {
   it('compares runs', () => {
     let r = emptyProgress().run;
-    expect(compareRun(3000, r).first).toBe(true);
+    expect(compareRun(3000, r)).toMatchObject({ first: true, line: null });
     r = recordRun(r, 3000);
     expect(compareRun(3500, r)).toMatchObject({ newBest: true, improvement: '+500 pts over your best' });
-    expect(compareRun(2500, r).line).toBe('2nd best run');
+    r = recordRun(r, 2000);
+    expect(compareRun(2500, r).line).toBe('Better than last run! +500 pts');
+    expect(compareRun(1500, r).line).toBe('1500 pts off your best');
   });
 
   it('grades S / A / B / C', () => {

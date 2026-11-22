@@ -145,13 +145,32 @@ def platform_end(col):
 
 
 def stop_mark(col):
-    """Orange plate on a post, 9 x 15, post foot at the bottom centre (x 4) on the platform edge."""
-    im = Image.new('RGBA', (9, 15)); d = ImageDraw.Draw(im)
-    d.rectangle([0, 0, 8, 8], fill=col('mark-500'))
-    d.rectangle([0, 0, 8, 0], fill=C['ink-900'])
-    d.line([4, 8, 4, 14], fill=col('ink-700'))
-    d.point([(3, 3), (4, 3), (5, 3), (5, 4), (4, 5), (4, 6)], fill=col('paper-100'))
-    return im
+    """Stop mark: a 13 x 11 orange plate with a paper rim and a down arrow, on a 2 px post.
+    15 x 19 with the ink outline; the post foot (x 7) stands on the platform edge."""
+    im = Image.new('RGBA', (15, 19)); d = ImageDraw.Draw(im)
+    d.rectangle([1, 1, 13, 11], fill=C['paper-100'])
+    d.rectangle([2, 2, 12, 10], fill=C['mark-500'])
+    for i, (x0, x1) in enumerate(((4, 10), (5, 9), (6, 8), (7, 7))):  # down arrow
+        d.line([x0, 4 + i, x1, 4 + i], fill=C['paper-100'])
+    d.rectangle([6, 12, 8, 18], fill=C['ink-700'])
+    return gen.outline(im)
+
+
+def door_marker():
+    """Small orange down-pointer floating over the judged door, 9 x 6 with outline."""
+    im = Image.new('RGBA', (9, 6)); d = ImageDraw.Draw(im)
+    for i, (x0, x1) in enumerate(((1, 7), (2, 6), (3, 5), (4, 4))):
+        d.line([x0, 1 + i, x1, 1 + i], fill=C['mark-500'])
+    return gen.outline(im)
+
+
+def hint_arrow():
+    """First-approach hint: a paper down-arrow (not orange: that colour is the mark's), 11 x 12."""
+    im = Image.new('RGBA', (11, 12)); d = ImageDraw.Draw(im)
+    d.rectangle([4, 1, 6, 5], fill=C['paper-100'])
+    for i, (x0, x1) in enumerate(((1, 9), (2, 8), (3, 7), (4, 6), (5, 5))):
+        d.line([x0, 6 + i, x1, 6 + i], fill=C['paper-100'])
+    return gen.outline(im)
 
 
 def attendant_stand():
@@ -185,6 +204,8 @@ if __name__ == '__main__':
         deep_ground(col).save(f'{OUT}/deep-{t}.png')
         platform_end(col).save(f'{OUT}/platform-end-{t}.png')
     stop_mark(theme_col('day')).save(f'{OUT}/stop-mark.png')
+    door_marker().save(f'{OUT}/door-marker.png')
+    hint_arrow().save(f'{OUT}/hint-arrow.png')
     attendant_stand().save(f'{OUT}/attendant-stand.png')
     strap().save(f'{OUT}/strap.png')
     print('ok')

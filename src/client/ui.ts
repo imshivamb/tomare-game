@@ -47,7 +47,8 @@ export type StripState = {
 
 export type RunInfo = {
   stopIndex: number;
-  stopCount: number;
+  /** Tier per stop so far (null = not driven yet); its length is the stop count. */
+  tiers: (Tier | null)[];
   mult: number;
   total: number;
   stake: boolean;
@@ -106,6 +107,8 @@ export class Hud {
   private readonly runLine: HTMLElement;
   private readonly mult: HTMLElement;
   private readonly strip: Record<'platform' | 'zone' | 'mark' | 'train', HTMLElement>;
+  private readonly progressLabel: HTMLElement;
+  private readonly progressDots: HTMLElement;
   private readonly board: HTMLElement;
   private readonly flashEl: HTMLElement;
   private readonly tierEl: HTMLElement;
@@ -116,6 +119,7 @@ export class Hud {
   private readonly result: HTMLElement;
   private readonly toastEl: HTMLElement;
   private readonly lever: HTMLElement;
+  private readonly leverHint: HTMLElement;
   private dragging: number | null = null;
   private unlocked = false;
   private timeouts: number[] = [];
@@ -138,6 +142,9 @@ export class Hud {
     // The HUD: over the scene in landscape, below it on portrait phones.
     this.panel = el('div', 'hud', app);
     const stripEl = el('div', 'strip', this.panel);
+    const prog = el('div', 'progress', stripEl);
+    this.progressLabel = el('span', 'progress-label', prog, 'STOP 1 / 3');
+    this.progressDots = el('span', 'progress-dots', prog);
     const track = el('div', 'strip-track', stripEl);
     this.strip = {
       platform: el('div', 'strip-platform', track),
@@ -177,6 +184,8 @@ export class Hud {
     NOTCH_LABELS.forEach((label, i) => {
       this.notchEls.push(el('div', i === 8 ? 'notch notch-eb' : 'notch', this.lever, label));
     });
+    this.leverHint = el('div', 'lever-hint hidden', this.panel);
+    for (let i = 0; i < 3; i++) el('i', '', this.leverHint);
     this.lever.addEventListener('pointerdown', (e) => {
       this.firstInput();
       this.dragging = e.pointerId;
@@ -245,6 +254,12 @@ export class Hud {
     return !this.result.classList.contains('hidden');
   }
 
+  /** Pulsing "drag down" chevrons beside the lever (first time only, no text). */
+  showLeverHint(on: boolean): void {
+    this.leverHint.classList.toggle('hidden', !on);
+    this.lever.classList.toggle('hinting', on);
+  }
+
   setNotch(n: Notch): void {
     this.notchEls.forEach((e, i) => e.classList.toggle('active', i === n));
     this.notchLabel.textContent = NOTCH_LABELS[n];
@@ -283,7 +298,14 @@ export class Hud {
   }
 
   setRun(info: RunInfo): void {
-    this.runLine.textContent = `${info.stopIndex + 1}/${info.stopCount}  ${info.total} PTS`;
+    const n = info.tiers.length;
+    this.progressLabel.textContent = `STOP ${info.stopIndex + 1} / ${n}`;
+    this.progressDots.replaceChildren();
+    info.tiers.forEach((t, i) => {
+      const cls = t ? `dot tier-bg-${t.toLowerCase()}` : i === info.stopIndex ? 'dot dot-now' : 'dot';
+      el('i', cls, this.progressDots);
+    });
+    this.runLine.textContent = `${info.total} PTS`;
     this.mult.textContent = `×${info.mult}`;
     this.mult.classList.toggle('mult-hot', info.mult > 1);
     this.mult.classList.toggle('mult-stake', info.stake && info.mult > 1);
@@ -396,6 +418,10 @@ export class Hud {
       el('div', 'card-best-word', nb, 'NEW BEST!');
       if (a.compare.improvement) el('div', '', nb, a.compare.improvement);
     }
+    let note: HTMLElement | null = null;
+    if (a.compare.kind === 'better' || a.compare.kind === 'matched') {
+      note = el('div', `card-compare compare-${a.compare.kind}`, card, a.compare.line ?? '');
+    }
 
     const stats = el('div', 'stats', card);
     const stat = (label: string, cls = '') => {
@@ -439,17 +465,17 @@ export class Hud {
         (v) => `${sc.basePoints} + ${sc.comfortBonus} ×${a.mult} = ${Math.round(v)}`,
       ),
     );
-    el('div', 'card-compare', card, a.compare.line);
+    if (a.compare.kind === 'off' && a.compare.line) el('div', 'card-small', card, a.compare.line);
+    if (note) card.insertBefore(note, stats);
     if (sc.comfort < 70 && !sc.fell && sc.tier !== 'MISS') {
       el('div', 'card-small', card, 'EASE THE NOTCHES DOWN JUST BEFORE YOU STOP: B5 → B3 → B1');
     }
 
-    const btns = el('div', 'buttons', card);
-    const primary = el('button', 'btn btn-primary', btns, a.isLast ? 'RUN RESULT' : 'NEXT STOP');
+    // Secondary (small) above, the big primary at the very bottom for the thumb.
+    const minor = el('div', 'buttons-minor', card);
+    el('button', 'btn-small', minor, 'RETRY').addEventListener('click', () => this.h.onRetryStop());
+    const primary = el('button', 'btn btn-primary', card, a.isLast ? 'RUN RESULT' : 'NEXT STOP');
     primary.addEventListener('click', () => (a.isLast ? this.h.onShowRun() : this.h.onNext()));
-    el('button', 'btn btn-secondary', btns, 'RETRY').addEventListener('click', () =>
-      this.h.onRetryStop(),
-    );
     r.classList.remove('hidden');
     r.scrollTop = 0;
   }
@@ -498,16 +524,14 @@ export class Hud {
       const nb = el('div', 'card-best', card);
       el('div', 'card-best-word', nb, 'NEW BEST RUN!');
       if (a.compare.improvement) el('div', '', nb, a.compare.improvement);
-    } else if (a.compare) {
-      el('div', 'card-compare', card, a.compare.line);
+    } else if (a.compare?.line) {
+      el('div', a.compare.kind === 'off' ? 'card-small' : 'card-compare', card, a.compare.line);
     }
 
-    const btns = el('div', 'buttons', card);
-    el('button', 'btn btn-primary', btns, 'PLAY AGAIN').addEventListener('click', () =>
+    const minor = el('div', 'buttons-minor', card);
+    el('button', 'btn-small', minor, 'SHARE').addEventListener('click', () => this.h.onShare());
+    el('button', 'btn btn-primary', card, 'PLAY AGAIN').addEventListener('click', () =>
       this.h.onRunAgain(),
-    );
-    el('button', 'btn btn-secondary', btns, 'SHARE').addEventListener('click', () =>
-      this.h.onShare(),
     );
     r.classList.remove('hidden');
     r.scrollTop = 0;

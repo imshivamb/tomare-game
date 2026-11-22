@@ -15,6 +15,8 @@ export const SPRITES = {
   trainLead: { key: 'train-lead', file: 'train-lead-car.png' },
   trainCar: { key: 'train-car', file: 'train-car.png' },
   stopMark: { key: 'stop-mark', file: 'stop-mark.png' },
+  doorMarker: { key: 'door-marker', file: 'door-marker.png' },
+  hintArrow: { key: 'hint-arrow', file: 'hint-arrow.png' },
   strap: { key: 'strap', file: 'strap.png' },
   attendantStand: { key: 'attendant-stand', file: 'attendant-stand.png' },
   attendantPoint: { key: 'attendant-point', file: 'attendant-pointing.png' },
@@ -98,7 +100,11 @@ export const LAYOUT = {
   nearY: 196,
   /** Near strip is 74 px tall: down to canvas y 270. */
   bottomY: 270,
-  stopMarkY: 182,
+  /** Stop mark sprite (15 x 19): top y, and the post foot's x inside the sprite. */
+  stopMarkY: 177,
+  stopMarkFootX: 7,
+  /** The attendant stands this far past the mark (px), facing it, so he doesn't read as the target. */
+  attendantDx: 40,
   tile: 48,
   carW: 160,
   /** Gap between cars, px. */

@@ -10,6 +10,7 @@ import { MODIFIERS, type Stop } from '../../shared/sim/stop';
 import { FILL, FX, LAYOUT, SPRITES, THEMED, themedKey, type Theme } from '../art';
 import type { Sound } from '../audio';
 import type { Layout } from '../game';
+import { hintSeen, markHintSeen } from '../hints';
 import type { RunState } from '../run';
 import { fmtCm, nearMissText, type Hud } from '../ui';
 import { Confetti, Crew, Sparks, Straps } from './fx';
@@ -86,6 +87,8 @@ export class Drive extends Scene {
   private confetti!: Confetti;
   private dim!: Phaser.GameObjects.Rectangle;
   private attendant!: Phaser.GameObjects.Image;
+  /** First approach ever: a bouncing arrow over the stop mark. */
+  private markHint: Phaser.GameObjects.Image | null = null;
 
   constructor(
     private readonly sfx: Sound,
@@ -108,6 +111,10 @@ export class Drive extends Scene {
     if ((this.phase !== 'drive' && this.phase !== 'board') || n === this.lever) return;
     this.lever = n;
     this.guideDirty = true;
+    if (n > 0 && !hintSeen('lever')) {
+      markHintSeen('lever');
+      this.hud.showLeverHint(false);
+    }
     this.sfx.clack();
     navigator.vibrate?.(10);
     this.hud.setNotch(n);
@@ -117,8 +124,10 @@ export class Drive extends Scene {
     this.setLever(clampNotch(this.lever + delta));
   }
 
+  /** Space: emergency brake while driving, "next" on a result card. */
   emergency(): void {
-    this.setLever(NOTCH_EB);
+    if (this.phase === 'result' || this.phase === 'run') this.advance();
+    else this.setLever(NOTCH_EB);
   }
 
   retryStop(): void {
@@ -197,10 +206,11 @@ export class Drive extends Scene {
     }
 
     this.hud.reset();
+    this.hud.showLeverHint(!hintSeen('lever'));
     const mult = this.run.multFor();
     this.hud.setRun({
       stopIndex: this.run.index,
-      stopCount: this.run.count,
+      tiers: this.run.results.map((r, i) => (r && i < this.run.index ? r.tier : null)),
       mult,
       total: this.run.banked(),
       stake: this.run.isLast,
@@ -282,11 +292,29 @@ export class Drive extends Scene {
     this.add.image(pEnd, L.nearY, endKey).setOrigin(0, 0).setFlipX(true).setDepth(3);
 
     const markX = Math.round(this.mToX(st.markM));
-    this.add.image(markX - 4, L.stopMarkY, SPRITES.stopMark.key).setOrigin(0, 0).setDepth(4);
+    this.add
+      .image(markX - L.stopMarkFootX, L.stopMarkY, SPRITES.stopMark.key)
+      .setOrigin(0, 0)
+      .setDepth(4);
+    this.markHint = null;
+    if (!hintSeen('mark')) {
+      this.markHint = this.add
+        .image(markX, L.stopMarkY - 3, SPRITES.hintArrow.key)
+        .setOrigin(0.5, 1)
+        .setDepth(6);
+      this.tweens.add({
+        targets: this.markHint,
+        y: L.stopMarkY - 9,
+        duration: 320,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Quad.easeOut',
+      });
+    }
 
-    // Attendant by the mark, facing the incoming train (sprite faces right; flip to face left).
+    // Attendant a few metres past the mark, facing it (sprite faces right; flip to face left).
     this.attendant = this.add
-      .image(markX + 14, L.feetY, SPRITES.attendantStand.key)
+      .image(markX + L.attendantDx, L.feetY, SPRITES.attendantStand.key)
       .setOrigin(0.5, 1)
       .setFlipX(true)
       .setDepth(5);
@@ -300,6 +328,8 @@ export class Drive extends Scene {
       (o): o is Phaser.GameObjects.Image => o instanceof Phaser.GameObjects.Image,
     );
     this.straps = new Straps(this, cars, this.train);
+    // The judged door gets a small pointer in the mark's orange.
+    this.train.add(this.add.image(0, -1, SPRITES.doorMarker.key).setOrigin(0.5, 1));
   }
 
   private placeCamera(dtS: number): void {
@@ -401,6 +431,11 @@ export class Drive extends Scene {
     this.placeCamera(dtS);
 
     const live = this.phase === 'drive';
+    if (AUTOPILOT) {
+      // Test hook for the headless checks.
+      document.body.dataset.phase = this.phase;
+      document.body.dataset.kmh = kmh.toFixed(1);
+    }
     this.sfx.update({
       speedKmh: kmh,
       brake: live ? this.s.felt / notchDecelMps2(NOTCH_EB) : 0,
@@ -485,6 +520,11 @@ export class Drive extends Scene {
 
   private finish(): void {
     this.phase = 'payoff';
+    if (this.markHint) {
+      this.markHint.destroy();
+      this.markHint = null;
+      markHintSeen('mark');
+    }
     const sc = scoreStop(this.s, this.stop);
     const mult = this.run.multFor();
     const cmp = this.run.record(sc, this.recorder.log);
@@ -596,7 +636,7 @@ export class Drive extends Scene {
     }
     this.hud.setRun({
       stopIndex: this.run.index,
-      stopCount: this.run.count,
+      tiers: this.run.results.map((r) => (r ? r.tier : null)),
       mult: nextMult,
       total: this.run.banked() + sc.points * mult,
       stake: false,
