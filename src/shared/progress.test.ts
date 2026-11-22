@@ -9,6 +9,7 @@ import {
   scorecard,
   type StopHistory,
 } from './progress';
+import { levelOfTier } from './rules';
 import type { StopScore } from './sim/score';
 
 function score(points: number, offsetCm: number, tier: StopScore['tier'] = 'GREAT'): StopScore {
@@ -16,6 +17,7 @@ function score(points: number, offsetCm: number, tier: StopScore['tier'] = 'GREA
     offsetCm,
     lateS: 0,
     tier,
+    level: levelOfTier(tier),
     distanceTier: tier,
     timeCapped: false,
     fails: tier === 'MISS' ? ['overrun'] : [],

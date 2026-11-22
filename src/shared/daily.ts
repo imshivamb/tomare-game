@@ -1,4 +1,5 @@
 import type { Grade, StopHistory } from './progress';
+import type { Level } from './rules';
 import type { DailyRoute } from './route-gen';
 import { clampNotch } from './sim/notches';
 import { runLog, validateLog, type InputLog } from './sim/replay';
@@ -9,7 +10,7 @@ import type { StampBook } from './stamps';
 
 /**
  * The daily run: today's 5-stop route; the first attempt at each stop counts (in order), and only
- * that earns stamps, the streak and a leaderboard place. Everything else is practice.
+ * that earns or upgrades stamps, the streak and a leaderboard place. Everything else is practice.
  * Pure parts shared by the server (which decides) and the client (which shows it).
  */
 
@@ -42,7 +43,8 @@ export type SubmitResponse = {
   counted: boolean;
   /** The server's own replay of the log. */
   score: StopScore;
-  stamp: { stationId: string; isNew: boolean } | null;
+  /** Set when this counted stop reached a level: the stamp moment (new, upgraded or repeated). */
+  stamp: { stationId: string; level: Level; isNew: boolean; upgraded: boolean } | null;
   stamps: StampBook;
   /** Set when this finished the daily run: the total that went on the leaderboard. */
   leaderboardTotal: number | null;

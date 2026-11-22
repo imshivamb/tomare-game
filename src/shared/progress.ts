@@ -6,8 +6,8 @@ import type { StopScore, Tier } from './sim/score';
  * (localStorage for now, Redis later), this module only decides.
  */
 
-/** Bump when the physics change, so stored best-drive logs (ghosts) are never replayed on a different sim. */
-export const SIM_VERSION = 2;
+/** Bump when the physics or the scoring change, so stored bests (ghost logs, points) always match the sim. */
+export const SIM_VERSION = 3;
 
 export type StopRecord = {
   points: number;

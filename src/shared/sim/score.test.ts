@@ -4,7 +4,8 @@ import { type Notch } from './notches';
 import { KMH, TICK_HZ } from './params';
 import { runLog } from './replay';
 import { resolveRoute, STAGE1_ROUTE } from './route';
-import { multipliers, runTotal, scoreStop, SCORE, type StopScore } from './score';
+import { RULES } from '../rules';
+import { multipliers, runTotal, scoreStop, type StopScore } from './score';
 import { initialState, step, type SimState } from './sim';
 
 const [ST, RUSH, WET] = resolveRoute(STAGE1_ROUTE);
@@ -33,20 +34,35 @@ function stoppedAt(
 }
 const sc = (s: SimState): StopScore => scoreStop(s, ST!);
 
-describe('tiers by distance', () => {
-  it('PERFECT ≤ 10 cm, GREAT ≤ 30 cm, GOOD ≤ 1 m, then OK', () => {
-    expect(sc(stoppedAt(0.1)).tier).toBe('PERFECT');
-    expect(sc(stoppedAt(-0.11)).tier).toBe('GREAT');
-    expect(sc(stoppedAt(0.3)).tier).toBe('GREAT');
-    expect(sc(stoppedAt(0.31)).tier).toBe('GOOD');
-    expect(sc(stoppedAt(-1)).tier).toBe('GOOD');
-    expect(sc(stoppedAt(1.01)).tier).toBe('OK');
-    expect(sc(stoppedAt(-4.9)).tier).toBe('OK');
+describe('tiers = stamp levels (src/shared/rules.ts)', () => {
+  it('by distance, on time: PERFECT/gold ≤ 10 cm, GREAT/silver ≤ 20 cm, GOOD/ink ≤ 75 cm, then OK', () => {
+    const at = (m: number) => sc(stoppedAt(m));
+    expect([at(0.1).tier, at(0.1).level]).toEqual(['PERFECT', 'gold']);
+    expect([at(-0.11).tier, at(-0.11).level]).toEqual(['GREAT', 'silver']);
+    expect(at(0.2).tier).toBe('GREAT');
+    expect([at(0.21).tier, at(0.21).level]).toEqual(['GOOD', 'ink']);
+    expect(at(-0.75).tier).toBe('GOOD');
+    expect([at(0.76).tier, at(0.76).level]).toEqual(['OK', null]);
+    expect(at(-4.9).tier).toBe('OK');
   });
 
-  it('overrun past the platform end and > 5 m short are MISS', () => {
+  it('timing: gold ±2 s, silver ±4 s, ink at most 8 s late (early is fine)', () => {
+    const t = (late: number, m = 0) => sc(stoppedAt(m, late)).level;
+    expect([t(2), t(-2), t(2.1), t(-2.1)]).toEqual(['gold', 'gold', 'silver', 'silver']);
+    expect([t(4), t(-4), t(4.1), t(-4.1)]).toEqual(['silver', 'silver', 'ink', 'ink']);
+    expect([t(8), t(-20), t(8.1)]).toEqual(['ink', 'ink', null]);
+    expect(t(8.1, 0.5)).toBeNull();
+  });
+
+  it('a time-capped stop says what the distance alone was worth', () => {
+    const r = sc(stoppedAt(0.04, 2.6));
+    expect(r).toMatchObject({ tier: 'GREAT', level: 'silver', distanceTier: 'PERFECT', timeCapped: true });
+  });
+
+  it('overrun past the platform end and > 5 m short are MISS, with no level', () => {
     const over = sc(stoppedAt(ST.platformEndM - ST.markM + 0.01));
     expect(over.tier).toBe('MISS');
+    expect(over.level).toBeNull();
     expect(over.fails).toContain('overrun');
     expect(over.points).toBe(0);
     expect(sc(stoppedAt(-5.01)).fails).toContain('short');
@@ -65,20 +81,6 @@ describe('tiers by distance', () => {
 });
 
 describe('time rule', () => {
-  it('PERFECT and GREAT need ±1 s', () => {
-    expect(sc(stoppedAt(0, 1)).tier).toBe('PERFECT');
-    expect(sc(stoppedAt(0, -1)).tier).toBe('PERFECT');
-    const late = sc(stoppedAt(0, 1.3));
-    expect(late.tier).toBe('GOOD');
-    expect(late.timeCapped).toBe(true);
-    expect(sc(stoppedAt(0, -2)).tier).toBe('GOOD');
-  });
-
-  it('later than +5 s caps at OK, whatever the distance', () => {
-    expect(sc(stoppedAt(0, 5.1)).tier).toBe('OK');
-    expect(sc(stoppedAt(0.5, 6)).tier).toBe('OK');
-  });
-
   it('crawling to the mark is late: holding B1 from far out never gets better than OK', () => {
     // Brake early to a crawl, then B1 to the mark: the "safe" drive.
     let s = initialState(ST.conditions);
@@ -89,7 +91,7 @@ describe('time rule', () => {
       s = step(s, n, ST.conditions);
     }
     const r = sc(s);
-    expect(r.lateS).toBeGreaterThan(SCORE.lateCapS);
+    expect(r.lateS).toBeGreaterThan(RULES.levels.ink.lateS);
     expect(r.tier === 'OK' || r.tier === 'MISS').toBe(true);
   });
 
@@ -116,13 +118,14 @@ describe('near misses', () => {
     expect(sc(stoppedAt(0.14)).nearMiss).toEqual({ tier: 'PERFECT', by: 4, unit: 'cm' });
   });
   it('"6 cm off GREAT"', () => {
-    expect(sc(stoppedAt(-0.36)).nearMiss).toEqual({ tier: 'GREAT', by: 6, unit: 'cm' });
+    expect(sc(stoppedAt(-0.26)).nearMiss).toEqual({ tier: 'GREAT', by: 6, unit: 'cm' });
   });
-  it('time near miss when the distance was PERFECT', () => {
-    expect(sc(stoppedAt(0.02, 1.4)).nearMiss).toEqual({ tier: 'PERFECT', by: 0.4, unit: 's' });
+  it('time near miss when the distance was gold', () => {
+    expect(sc(stoppedAt(0.02, 2.6)).nearMiss).toEqual({ tier: 'PERFECT', by: 0.6, unit: 's' });
+    expect(sc(stoppedAt(0.02, -2.4)).nearMiss).toEqual({ tier: 'PERFECT', by: 0.4, unit: 's' });
   });
   it('no call-out when far away', () => {
-    expect(sc(stoppedAt(0.25)).nearMiss).toBeNull();
+    expect(sc(stoppedAt(0.5)).nearMiss).toBeNull();
   });
 });
 

@@ -1,3 +1,15 @@
+import {
+  distanceLevel,
+  levelFor,
+  levelNeeds,
+  levelRule,
+  meetsDistance,
+  meetsTime,
+  nextLevel,
+  RULES,
+  tierOfLevel,
+  type Level,
+} from '../rules';
 import { DT, KMH } from './params';
 import type { SimState } from './sim';
 import type { Stop } from './stop';
@@ -5,17 +17,8 @@ import type { Stop } from './stop';
 export type Tier = 'PERFECT' | 'GREAT' | 'GOOD' | 'OK' | 'MISS';
 export const TIERS: readonly Tier[] = ['PERFECT', 'GREAT', 'GOOD', 'OK', 'MISS'];
 
-/** Scoring thresholds. Tune here. */
+/** Points and comfort. The distance and timing thresholds live in src/shared/rules.ts. */
 export const SCORE = {
-  /** Distance tiers, |cm| at or below. Beyond GOOD (but on the platform) is OK. */
-  perfectCm: 10,
-  greatCm: 30,
-  goodCm: 100,
-  stopShortFailM: 5,
-  /** PERFECT and GREAT need |arrival − timetable| within this. */
-  onTimeS: 1,
-  /** Later than this caps the stop at OK. */
-  lateCapS: 5,
   comfort: {
     /** Felt decel at standstill, km/h/s: at or below = no kick; at or above = passengers fall. */
     kickOk: 0.7,
@@ -35,9 +38,6 @@ export const SCORE = {
   points: { PERFECT: 1000, GREAT: 700, GOOD: 400, OK: 150, MISS: 0 } satisfies Record<Tier, number>,
   /** Comfort bonus = comfort% × this; lost if passengers fall. */
   comfortBonusPerPct: 2,
-  /** Near-miss call-outs ("4 cm off PERFECT") only when this close. */
-  nearMissCm: 10,
-  nearMissS: 1.5,
   maxMultiplier: 5,
 } as const;
 
@@ -51,6 +51,8 @@ export type StopScore = {
   /** Arrival vs timetable, s (0.1 s). Positive = late. */
   lateS: number;
   tier: Tier;
+  /** The stamp level this stop reaches (same thresholds as the tier); null = none. */
+  level: Level | null;
   /** What the distance alone would have earned. */
   distanceTier: Tier;
   /** Set when the time rule lowered the tier. */
@@ -79,9 +81,6 @@ function abs(x: number): number {
 function round1(x: number): number {
   return Math.round(x * 10) / 10 + 0; // + 0 turns -0 into 0
 }
-function lower(a: Tier, b: Tier): Tier {
-  return TIERS.indexOf(a) > TIERS.indexOf(b) ? a : b;
-}
 
 /** Score a finished attempt. Pure; used by the client now and the server replay later. */
 export function scoreStop(s: SimState, stop: Stop): StopScore {
@@ -93,27 +92,15 @@ export function scoreStop(s: SimState, stop: Stop): StopScore {
 
   // A train still rolling at the runaway limit has overrun by definition.
   if (!s.stopped || s.posM > stop.platformEndM) fails.push('overrun');
-  else if (-offsetM > SCORE.stopShortFailM) fails.push('short');
+  else if (-offsetM > RULES.stopShortFailM) fails.push('short');
 
   const arrive = s.stopTimeS ?? s.tick * DT;
   const lateS = round1(arrive - stop.timetableS);
-  const absLate = abs(lateS);
 
-  const distanceTier: Tier =
-    fails.length > 0
-      ? 'MISS'
-      : absCm <= SCORE.perfectCm
-        ? 'PERFECT'
-        : absCm <= SCORE.greatCm
-          ? 'GREAT'
-          : absCm <= SCORE.goodCm
-            ? 'GOOD'
-            : 'OK';
-  let tier = distanceTier;
-  if (tier !== 'MISS') {
-    if (lateS > SCORE.lateCapS) tier = lower(tier, 'OK');
-    else if (absLate > SCORE.onTimeS) tier = lower(tier, 'GOOD');
-  }
+  const missed = fails.length > 0;
+  const level = missed ? null : levelFor(absCm, lateS);
+  const tier: Tier = missed ? 'MISS' : tierOfLevel(level);
+  const distanceTier: Tier = missed ? 'MISS' : tierOfLevel(distanceLevel(absCm));
   const timeCapped = tier !== distanceTier;
 
   // Comfort: the kick at standstill, jerk in the final second, and the worst jerk of the approach.
@@ -130,20 +117,26 @@ export function scoreStop(s: SimState, stop: Stop): StopScore {
   const basePoints = SCORE.points[tier];
   const comfortBonus = tier === 'MISS' || fell ? 0 : comfort * SCORE.comfortBonusPerPct;
 
+  // Near miss: the next level up failed on one count only, and only just.
   let nearMiss: NearMiss | null = null;
-  if (timeCapped && (distanceTier === 'PERFECT' || distanceTier === 'GREAT')) {
-    const by = round1(absLate - SCORE.onTimeS);
-    if (by <= SCORE.nearMissS) nearMiss = { tier: distanceTier, by, unit: 's' };
-  } else if (!timeCapped && tier === 'GREAT' && absCm - SCORE.perfectCm <= SCORE.nearMissCm) {
-    nearMiss = { tier: 'PERFECT', by: absCm - SCORE.perfectCm, unit: 'cm' };
-  } else if (!timeCapped && tier === 'GOOD' && absCm - SCORE.greatCm <= SCORE.nearMissCm) {
-    nearMiss = { tier: 'GREAT', by: absCm - SCORE.greatCm, unit: 'cm' };
+  const next = missed ? null : nextLevel(level);
+  if (next) {
+    const r = levelRule(next);
+    const dOk = meetsDistance(next, absCm);
+    const tOk = meetsTime(next, lateS);
+    if (dOk && !tOk) {
+      const by = round1(lateS > 0 ? lateS - r.lateS : -lateS - (r.earlyS ?? 0));
+      if (by <= RULES.nearMissS) nearMiss = { tier: r.tier, by, unit: 's' };
+    } else if (!dOk && tOk && absCm - r.cm <= RULES.nearMissCm) {
+      nearMiss = { tier: r.tier, by: absCm - r.cm, unit: 'cm' };
+    }
   }
 
   return {
     offsetCm,
     lateS,
     tier,
+    level,
     distanceTier,
     timeCapped,
     fails,
@@ -193,46 +186,11 @@ export function runTotal(scores: readonly (StopScore | null)[]): RunTotal {
   return { perStop, total: perStop.reduce((a, p) => a + p.total, 0) };
 }
 
-/** What a tier needs, in words. */
+/** What a tier needs, in words (the stamp level it earns has the same rule). */
 export const TIER_RULE: Record<Tier, string> = {
-  PERFECT: `within ${SCORE.perfectCm} cm and within ±${SCORE.onTimeS} s`,
-  GREAT: `within ${SCORE.greatCm} cm and within ±${SCORE.onTimeS} s`,
-  GOOD: `within 1 m and at most ${SCORE.lateCapS} s late`,
-  OK: `on the platform, at most ${SCORE.stopShortFailM} m short`,
+  PERFECT: `${levelNeeds('gold')} (gold stamp)`,
+  GREAT: `${levelNeeds('silver')} (silver stamp)`,
+  GOOD: `${levelNeeds('ink')} (ink stamp)`,
+  OK: `on the platform, at most ${RULES.stopShortFailM} m short (no stamp)`,
   MISS: '',
 };
-
-function fmtGap(cm: number): string {
-  const a = abs(cm);
-  return a >= 100 ? `${(a / 100).toFixed(1)} m` : `${a} cm`;
-}
-
-/**
- * The next tier up and why you missed it, e.g.
- * "GREAT = within 30 cm and within ±1 s. You: 18 cm, +2.4 s (too late)."
- * At PERFECT it restates the rule.
- */
-export function nextTierHint(sc: StopScore): string {
-  const i = TIERS.indexOf(sc.tier);
-  const next: Tier = i <= 0 ? 'PERFECT' : (TIERS[i - 1] ?? 'PERFECT');
-  const late = `${sc.lateS > 0 ? '+' : sc.lateS < 0 ? '−' : ''}${abs(sc.lateS).toFixed(1)} s`;
-  let dist: string;
-  if (sc.fails.includes('overrun')) dist = 'overran the platform';
-  else if (sc.fails.includes('short')) dist = `${fmtGap(sc.offsetCm)} short`;
-  else dist = fmtGap(sc.offsetCm);
-  const you = `You: ${dist}, ${late}`;
-  if (sc.tier === 'PERFECT') return `PERFECT = ${TIER_RULE.PERFECT}. ${you}.`;
-
-  const why: string[] = [];
-  const absCm = abs(sc.offsetCm);
-  const cmLimit = next === 'PERFECT' ? SCORE.perfectCm : next === 'GREAT' ? SCORE.greatCm : SCORE.goodCm;
-  if (sc.fails.length > 0) why.push(sc.fails.includes('overrun') ? 'overran' : 'too short');
-  else if (next !== 'OK' && absCm > cmLimit) why.push(sc.offsetCm > 0 ? 'too far past' : 'too short');
-  if (next === 'PERFECT' || next === 'GREAT') {
-    if (sc.lateS > SCORE.onTimeS) why.push('too late');
-    else if (sc.lateS < -SCORE.onTimeS) why.push('too early');
-  } else if (next === 'GOOD' && sc.lateS > SCORE.lateCapS) {
-    why.push('too late');
-  }
-  return `${next} = ${TIER_RULE[next]}. ${you}${why.length ? ` (${why.join(', ')})` : ''}.`;
-}
