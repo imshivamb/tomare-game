@@ -26,7 +26,7 @@ import type { Layout } from '../game';
 import { isNightHour, type SubmitResponse } from '../../shared/daily';
 import { earnsStamp } from '../../shared/stamps';
 import { nextTierHint } from '../../shared/sim/score';
-import { submitStop } from '../daily';
+import { markIntroSeenOnServer, submitStop } from '../daily';
 import { hintSeen, lightOverride, markHintSeen } from '../hints';
 import type { RunState } from '../run';
 import { station } from '../../shared/stations';
@@ -80,7 +80,7 @@ function fmtM(m: number): string {
   return a < 0.5 ? 'on the mark' : m > 0 ? `${v} m past` : `${v} m short`;
 }
 
-type Phase = 'board' | 'drive' | 'payoff' | 'result' | 'run';
+type Phase = 'intro' | 'board' | 'drive' | 'payoff' | 'result' | 'run';
 
 export class Drive extends Scene {
   private hud!: Hud;
@@ -104,6 +104,8 @@ export class Drive extends Scene {
   private mode: ReturnType<RunState['mode']> = 'offline';
   private submitP: Promise<SubmitResponse | null> | null = null;
   private attemptId = 0;
+  /** Show the how-to-play card before the first departure (set by game.ts). */
+  introPending = false;
 
   /** Pace ghost (ideal drive) and "your best" ghost, both from the 2nd attempt on. */
   private ghosts: { player: LogPlayer; img: Phaser.GameObjects.Container }[] = [];
@@ -260,6 +262,27 @@ export class Drive extends Scene {
       total: this.run.banked(),
       stake: this.run.isLast,
     });
+    this.hud.setMode(this.mode);
+    this.hud.setStation(this.stop);
+    if (this.introPending) {
+      // The train waits at the approach until START.
+      this.phase = 'intro';
+      this.hud.showIntro('START', () => {
+        this.introPending = false;
+        markHintSeen('intro');
+        markIntroSeenOnServer();
+        this.depart();
+      });
+    } else {
+      this.depart();
+    }
+
+    this.placeCamera(0);
+  }
+
+  /** Station board for a second, then the drive. */
+  private depart(): void {
+    const mult = this.run.multFor();
     this.hud.showBoard(
       this.stop,
       MODIFIERS[this.stop.modifier],
@@ -268,14 +291,26 @@ export class Drive extends Scene {
       this.run.isLast ? mult : 1,
       this.mode,
     );
-    this.hud.setMode(this.mode);
     this.phase = 'board';
     this.time.delayedCall(BOARD_MS, () => {
+      if (this.phase !== 'board') return;
       this.hud.hideBoard();
       this.phase = 'drive';
     });
+  }
 
-    this.placeCamera(0);
+  /** The "?" button: the how-to-play card; a run in progress pauses under it. */
+  openHelp(): void {
+    if (this.phase === 'intro' || this.hud.introOpen) return;
+    const prev = this.phase;
+    const live = prev === 'board' || prev === 'drive';
+    if (live) this.phase = 'intro';
+    this.hud.showIntro(live ? 'CONTINUE' : 'BACK', () => {
+      if (!live) return;
+      this.hud.hideBoard();
+      this.acc = 0;
+      this.phase = 'drive';
+    });
   }
 
   private mToX(m: number): number {
@@ -515,7 +550,7 @@ export class Drive extends Scene {
           break;
         }
       }
-    } else if (this.phase !== 'board' && this.ghosts.some((g) => !g.player.state.stopped)) {
+    } else if (this.phase !== 'board' && this.phase !== 'intro' && this.ghosts.some((g) => !g.player.state.stopped)) {
       // Let the ghosts finish their runs after you stop.
       this.acc += dtS;
       while (this.acc >= DT) {

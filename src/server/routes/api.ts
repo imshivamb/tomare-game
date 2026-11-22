@@ -3,7 +3,15 @@ import { context, redis, reddit } from '@devvit/web/server';
 import { parseLog, type DailyState, type SubmitResponse } from '../../shared/daily';
 import { STAGE1_ROUTE } from '../../shared/sim/route';
 import { emptyStampBook } from '../../shared/stamps';
-import { loadDailyStops, loadStamps, submitStop, utcDay, type Store } from '../core/daily';
+import {
+  loadDailyStops,
+  loadIntroSeen,
+  loadStamps,
+  markIntroSeen,
+  submitStop,
+  utcDay,
+  type Store,
+} from '../core/daily';
 
 type ErrorResponse = { status: 'error'; message: string };
 
@@ -39,14 +47,16 @@ api.get('/daily', async (c) => {
       stops: STAGE1_ROUTE.map(() => null),
       stamps: emptyStampBook(),
       dev: false,
+      introSeen: false,
     });
   }
-  const [stops, stamps, dev] = await Promise.all([
+  const [stops, stamps, dev, introSeen] = await Promise.all([
     loadDailyStops(store, day, userId),
     loadStamps(store, userId),
     isModerator(username),
+    loadIntroSeen(store, userId),
   ]);
-  return c.json<DailyState>({ day, username, stops, stamps, dev });
+  return c.json<DailyState>({ day, username, stops, stamps, dev, introSeen });
 });
 
 /** A finished stop: the client sends only its input log; the server replays and scores it. */
@@ -69,4 +79,11 @@ api.post('/daily/stop', async (c) => {
   const r = await submitStop(store, { day: utcDay(new Date()), userId, username, index, log });
   if (!r) return c.json<ErrorResponse>({ status: 'error', message: 'no such stop' }, 400);
   return c.json<SubmitResponse>(r);
+});
+
+/** The player pressed START on the how-to-play card. */
+api.post('/intro-seen', async (c) => {
+  const { userId } = context;
+  if (userId) await markIntroSeen(store, userId);
+  return c.json({ ok: true });
 });

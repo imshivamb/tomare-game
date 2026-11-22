@@ -2,6 +2,7 @@ import { NOTCH_LABELS, clampNotch, type Notch } from '../shared/sim/notches';
 import type { Grade, RunComparison, StopComparison } from '../shared/progress';
 import type { RunTotal, StopScore, Tier } from '../shared/sim/score';
 import type { Modifier, Stop } from '../shared/sim/stop';
+import { assetUrl, themedKey } from './art';
 
 /** Whether a stop counts: the daily run (scored), practice, offline, or logged out. */
 export type Mode = 'daily' | 'practice' | 'offline' | 'guest';
@@ -30,6 +31,8 @@ type Handlers = {
   onStampBook: () => void;
   /** Dev toggle: cycle the forced lighting; returns the new label. */
   onLightCycle: () => string;
+  /** The "?" button: open the how-to-play card. */
+  onHelp: () => void;
   onMuteToggle: () => boolean;
   /** First touch anywhere (unlock audio). */
   onFirstInput: () => void;
@@ -169,6 +172,7 @@ export class Hud {
   private readonly lever: HTMLElement;
   private readonly leverHint: HTMLElement;
   private book: HTMLElement | null = null;
+  private intro: { el: HTMLElement; start: () => void } | null = null;
   private dragging: number | null = null;
   private unlocked = false;
   private timeouts: number[] = [];
@@ -236,6 +240,7 @@ export class Hud {
       mute.textContent = this.h.onMuteToggle() ? 'SOUND OFF' : 'SOUND ON';
     });
     // Dev tools (moderators or ?dev): force Day / Rain / Night.
+    el('button', 'mute help', this.panel, '?').addEventListener('click', () => this.h.onHelp());
     this.devLight = el('button', 'mute dev-light hidden', this.panel, 'LIGHT: AUTO');
     this.devLight.addEventListener('click', () => {
       const label = this.h.onLightCycle();
@@ -398,9 +403,14 @@ export class Hud {
     this.modeTag.classList.toggle('mode-daily', mode === 'daily');
   }
 
-  showBoard(stop: Stop, mod: Modifier, index: number, count: number, atStake: number, mode: Mode): void {
+  /** The LED board's station and timetable rows. */
+  setStation(stop: Stop): void {
     this.ledName.textContent = `${stop.nameJa} ${stop.name.toUpperCase()}`;
     this.ledDue.textContent = `ARR ${stop.timetableS.toFixed(1)}`;
+  }
+
+  showBoard(stop: Stop, mod: Modifier, index: number, count: number, atStake: number, mode: Mode): void {
+    this.setStation(stop);
     const b = this.board;
     b.replaceChildren();
     el('div', 'board-count', b, `STOP ${index + 1} / ${count}`);
@@ -709,6 +719,58 @@ export class Hud {
     back.addEventListener('click', () => this.closeStampBook());
   }
 
+  /**
+   * How to play: a paper card over the dimmed scene with two lines, a looping mini train that
+   * slides to a stop with its orange door on the orange mark, and one big button.
+   */
+  showIntro(button: string, onStart: () => void): void {
+    this.hideIntro();
+    const wrap = el('div', 'intro', document.getElementById('app') ?? document.body);
+    const card = el('div', 'card intro-card', wrap);
+    const title = el('div', 'intro-title', card);
+    el('span', '', title, 'Tomare! ');
+    el('span', 'intro-ja', title, '止まれ');
+    el('div', 'intro-line', card, 'Drag the lever down to brake.');
+    el('div', 'intro-line', card, 'Stop the train\u2019s orange door exactly on the orange mark, on time.');
+
+    const anim = el('div', 'howto', card);
+    const train = el('div', 'howto-train', anim);
+    const img = (cls: string, file: string, parent: HTMLElement) => {
+      const i = el('img', cls, parent);
+      i.src = assetUrl(file);
+      i.alt = '';
+      return i;
+    };
+    img('howto-rear', 'train-car.png', train);
+    img('howto-lead', 'train-lead-car.png', train);
+    img('howto-door', 'door-marker.png', train);
+    const plat = el('div', 'howto-platform', anim);
+    plat.style.backgroundImage = `url(${assetUrl(`${themedKey('platform', 'day')}.png`)})`;
+    img('howto-mark', 'stop-mark.png', anim);
+
+    const start = () => {
+      this.hideIntro();
+      onStart();
+    };
+    const btn = el('button', 'btn btn-primary intro-start', card, button);
+    btn.addEventListener('click', start);
+    this.intro = { el: wrap, start };
+  }
+
+  get introOpen(): boolean {
+    return this.intro !== null;
+  }
+
+  /** Enter / Space on the card = the button. */
+  pressIntro(): void {
+    this.intro?.start();
+  }
+
+  hideIntro(): void {
+    this.intro?.el.remove();
+    this.intro = null;
+  }
+
   get stampBookOpen(): boolean {
     return this.book !== null;
   }
@@ -725,6 +787,7 @@ export class Hud {
 
   reset(): void {
     this.closeStampBook();
+    this.hideIntro();
     for (const t of this.timeouts) window.clearTimeout(t);
     for (const f of this.frames) window.cancelAnimationFrame(f);
     this.timeouts = [];

@@ -24,6 +24,8 @@ export type DailyState = {
   stamps: StampBook;
   /** Moderators get the dev tools (theme toggle). */
   dev: boolean;
+  /** The how-to-play card was seen on any device. */
+  introSeen: boolean;
 };
 
 export type SubmitRequest = { index: number; log: InputLog };

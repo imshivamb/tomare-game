@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { replayStop, routeStop } from '../../shared/daily';
 import { runTotal } from '../../shared/sim/score';
-import { loadDailyStops, loadStamps, resetDaily, resetStamps, submitStop, type Store } from './daily';
+import {
+  loadDailyStops,
+  loadIntroSeen,
+  loadStamps,
+  markIntroSeen,
+  resetDaily,
+  resetStamps,
+  submitStop,
+  type Store,
+} from './daily';
 
 /** In-memory stand-in for Devvit Redis (only what the daily run uses). */
 function fakeStore(): Store & { data: Map<string, Map<string, string>>; z: Map<string, Map<string, number>> } {
@@ -95,5 +104,12 @@ describe('daily run on the server', () => {
     expect(r).toMatchObject({ counted: true, stamp: { stationId: 'harajuku', isNew: false } });
     await resetStamps(store, user.userId);
     expect((await loadStamps(store, user.userId)).stamps).toEqual({});
+  });
+
+  it('remembers that the how-to-play card was seen', async () => {
+    const store = fakeStore();
+    expect(await loadIntroSeen(store, user.userId)).toBe(false);
+    await markIntroSeen(store, user.userId);
+    expect(await loadIntroSeen(store, user.userId)).toBe(true);
   });
 });

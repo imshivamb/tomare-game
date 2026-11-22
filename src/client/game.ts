@@ -9,7 +9,14 @@ import { RunState } from './run';
 import { Boot } from './scenes/Boot';
 import { Drive } from './scenes/Drive';
 import { fetchDaily } from './daily';
-import { LIGHT_CYCLE, lightOverride, setLightOverride } from './hints';
+import {
+  LIGHT_CYCLE,
+  hintSeen,
+  lightOverride,
+  markHintSeen,
+  setLightOverride,
+  takeIntroRequest,
+} from './hints';
 import { loadProgress, saveProgress } from './storage';
 import { Hud } from './ui';
 
@@ -70,6 +77,7 @@ async function start(): Promise<void> {
           count: run.stamps.stamps[d.id]?.count ?? 0,
         })),
       ),
+    onHelp: () => drive.openHelp(),
     onLightCycle: () => {
       const i = LIGHT_CYCLE.indexOf(lightOverride());
       const next = LIGHT_CYCLE[(i + 1) % LIGHT_CYCLE.length] ?? 'auto';
@@ -97,6 +105,10 @@ async function start(): Promise<void> {
     // Falls back to the next font in the stack.
   }
   run.daily = await daily;
+  // How to play: the first time (on any device), or when the splash's "?" asked for it.
+  const fromSplash = takeIntroRequest();
+  if (run.daily?.introSeen) markHintSeen('intro');
+  drive.introPending = fromSplash || !hintSeen('intro');
   if (run.daily?.dev || new URLSearchParams(window.location.search).has('dev')) {
     hud.showDevTools(true, lightOverride().toUpperCase());
   }
@@ -136,11 +148,13 @@ async function start(): Promise<void> {
         drive.nudgeLever(1);
         break;
       case 'Space':
-        if (hud.stampBookOpen) hud.closeStampBook();
+        if (hud.introOpen) hud.pressIntro();
+        else if (hud.stampBookOpen) hud.closeStampBook();
         else drive.emergency();
         break;
       case 'Enter':
-        if (hud.stampBookOpen) hud.closeStampBook();
+        if (hud.introOpen) hud.pressIntro();
+        else if (hud.stampBookOpen) hud.closeStampBook();
         else drive.advance();
         break;
       case 'Escape':

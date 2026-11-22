@@ -123,3 +123,14 @@ export async function resetDaily(store: Store, day: string, userId: string, user
 export async function resetStamps(store: Store, userId: string): Promise<void> {
   await store.del(stampsKey(userId));
 }
+
+const userKey = (userId: string) => `user:${userId}`;
+
+/** The how-to-play card: remembered per user so returning players skip it on any device. */
+export async function loadIntroSeen(store: Store, userId: string): Promise<boolean> {
+  return (await store.hGetAll(userKey(userId))).introSeen === '1';
+}
+
+export async function markIntroSeen(store: Store, userId: string): Promise<void> {
+  await store.hSet(userKey(userId), { introSeen: '1' });
+}

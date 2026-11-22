@@ -5,7 +5,7 @@
  */
 const KEY = 'tomare.hints.v1';
 
-export type HintId = 'lever' | 'mark';
+export type HintId = 'lever' | 'mark' | 'intro';
 
 function read(): Record<string, boolean> {
   try {
@@ -48,5 +48,26 @@ export function setLightOverride(v: LightOverride): void {
     window.localStorage.setItem(LIGHT_KEY, v);
   } catch {
     // Not persisted.
+  }
+}
+
+/** The splash's "?" asks the game to open the how-to-play card (same origin, one-shot). */
+const INTRO_REQUEST = 'tomare.intro.request';
+
+export function requestIntro(): void {
+  try {
+    window.localStorage.setItem(INTRO_REQUEST, '1');
+  } catch {
+    // The card just won't open from the splash.
+  }
+}
+
+export function takeIntroRequest(): boolean {
+  try {
+    const v = window.localStorage.getItem(INTRO_REQUEST) === '1';
+    window.localStorage.removeItem(INTRO_REQUEST);
+    return v;
+  } catch {
+    return false;
   }
 }

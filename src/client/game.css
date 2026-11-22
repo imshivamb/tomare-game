@@ -1139,3 +1139,126 @@ button {
 .dev-light {
   left: 112px;
 }
+
+/* ---------- how to play ---------- */
+.help {
+  left: 220px;
+  min-width: 32px;
+}
+.intro {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4) var(--space-2);
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+.intro::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--ink-900);
+  opacity: 0.6;
+}
+.intro-card {
+  text-align: center;
+}
+.intro-title {
+  font-size: var(--fs-48);
+  line-height: 56px;
+}
+.intro-ja {
+  color: var(--stamp-red);
+}
+.intro-line {
+  margin-top: var(--space-2);
+  font-size: var(--fs-16);
+  line-height: 24px;
+}
+/* The mini scene: 1 art px = 1 CSS px (whole-number scale). The lead car is 160 px; the mark
+   stands at x 200, so the car stops at left 98 with its door (x 102) over it. */
+.howto {
+  position: relative;
+  width: 260px;
+  height: 64px;
+  margin: var(--space-4) auto var(--space-2);
+  overflow: hidden;
+  background: var(--sky-100);
+  box-shadow: inset 0 0 0 2px var(--ink-900);
+}
+.howto img {
+  position: absolute;
+  image-rendering: pixelated;
+}
+.howto-train {
+  position: absolute;
+  left: 98px;
+  top: 8px;
+  width: 160px;
+  height: 44px;
+  animation: howto-slide 3.2s infinite;
+}
+.howto-lead {
+  left: 0;
+  top: 0;
+}
+.howto-rear {
+  left: -162px;
+  top: 0;
+}
+.howto-door {
+  left: 98px;
+  top: -6px;
+}
+.howto-platform {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 34px;
+  bottom: 0;
+  background-repeat: repeat-x;
+  image-rendering: pixelated;
+}
+.howto-mark {
+  left: 193px;
+  top: 15px;
+  animation: howto-mark 3.2s infinite steps(1);
+}
+@keyframes howto-slide {
+  0% {
+    transform: translateX(-300px);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.35, 1);
+  }
+  55% {
+    transform: translateX(0);
+  }
+  92% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+}
+/* The mark flashes once the door lands on it. */
+@keyframes howto-mark {
+  0%,
+  55%,
+  70% {
+    filter: none;
+  }
+  60%,
+  75% {
+    filter: brightness(1.4);
+  }
+}
+.intro-start {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-4);
+  min-height: 72px;
+}

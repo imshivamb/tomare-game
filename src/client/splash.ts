@@ -1,5 +1,6 @@
 import { navigateTo, requestExpandedMode } from '@devvit/web/client';
 import { applyCssTokens } from '../shared/theme';
+import { requestIntro } from './hints';
 
 applyCssTokens(document.documentElement);
 
@@ -9,6 +10,13 @@ const discordLink = document.getElementById('discord-link') as HTMLDivElement;
 const startButton = document.getElementById('start-button') as HTMLButtonElement;
 
 startButton.addEventListener('click', (e) => {
+  requestExpandedMode(e, 'game');
+});
+
+// "?": open the game with the how-to-play card first.
+const helpButton = document.getElementById('help-button') as HTMLButtonElement;
+helpButton.addEventListener('click', (e) => {
+  requestIntro();
   requestExpandedMode(e, 'game');
 });
 

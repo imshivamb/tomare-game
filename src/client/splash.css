@@ -88,3 +88,20 @@
 .divider {
   color: var(--paper-200);
 }
+
+.splash-buttons {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.help-button {
+  height: 28px;
+  min-width: 28px;
+  padding: 0 8px;
+  border: 2px solid var(--ink-900);
+  background: var(--paper-100);
+  color: var(--ink-900);
+  font-family: var(--font-pixel);
+  font-size: 16px;
+  cursor: pointer;
+}

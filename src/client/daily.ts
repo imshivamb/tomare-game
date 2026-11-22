@@ -33,3 +33,7 @@ export function submitStop(index: number, log: InputLog): Promise<SubmitResponse
     body: JSON.stringify({ index, log }),
   });
 }
+
+export function markIntroSeenOnServer(): void {
+  void call<{ ok: boolean }>('/api/intro-seen', { method: 'POST' });
+}
