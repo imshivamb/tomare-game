@@ -137,6 +137,18 @@ button {
   left: 42%;
   right: 42%;
 }
+/* First stop: where to start braking; it pulses while the train is in it. */
+.strip-brake {
+  position: absolute;
+  top: -4px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 2px solid var(--led-amber);
+}
+.strip-brake-now {
+  background: var(--led-amber);
+  animation: pulse 0.4s steps(2) infinite;
+}
 .strip-mark {
   position: absolute;
   top: -3px;
@@ -385,42 +397,57 @@ button {
 }
 .lever-hint {
   position: absolute;
-  right: 92px;
-  bottom: calc(var(--space-2) + min(34vh, 320px) * 0.55);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  animation: hintdrag 1.1s steps(6) infinite;
+  inset: 0;
+  pointer-events: none;
 }
-/* Chevrons pointing down: "drag the lever down". */
-.lever-hint i {
-  display: block;
-  width: 0;
-  height: 0;
-  border-left: 10px solid transparent;
-  border-right: 10px solid transparent;
-  border-top: 10px solid var(--paper-100);
-  margin-top: -2px;
-  filter: drop-shadow(2px 2px 0 var(--ink-900));
+/* First-ever stop: a ghost handle slides N → B1 and back, a hand pushing it. */
+.lever-ghost {
+  opacity: 0.6;
+  box-shadow: none;
+  animation: leverdemo 1.6s ease-in-out infinite;
 }
-.lever-hint i:nth-child(2) {
-  opacity: 0.7;
-}
-.lever-hint i:nth-child(3) {
-  opacity: 0.4;
-}
-@keyframes hintdrag {
-  0% {
-    transform: translateY(-24px);
-    opacity: 0;
+@keyframes leverdemo {
+  0%,
+  15% {
+    top: 0;
   }
-  30% {
-    opacity: 1;
+  45%,
+  80% {
+    top: calc(100% / 9);
   }
   100% {
-    transform: translateY(24px);
-    opacity: 0;
+    top: 0;
   }
+}
+.pixel-hand {
+  position: absolute;
+  left: -84px; /* outside the lever, clear of its notch labels */
+  top: 50%;
+  width: 36px;
+  height: 30px;
+  transform: translateY(-50%) rotate(90deg);
+  shape-rendering: crispEdges;
+  filter: drop-shadow(2px 2px 0 var(--ink-900));
+}
+/* First stop: called out beside the lever while the train is in the BRAKE zone. */
+.brake-call {
+  position: absolute;
+  right: 100px;
+  bottom: calc(var(--space-2) + min(34vh, 320px) - 28px);
+  padding: 0 var(--space-2);
+  background: var(--led-amber);
+  color: var(--ink-900);
+  font-size: var(--fs-32);
+  line-height: 40px;
+  box-shadow: var(--shadow-hard-sm);
+  animation: pulse 0.4s steps(2) infinite;
+  pointer-events: none;
+}
+.hand-ink {
+  fill: var(--ink-900);
+}
+.hand-skin {
+  fill: var(--paper-100);
 }
 .lever.hinting {
   opacity: 1;
@@ -1474,4 +1501,121 @@ button {
 }
 .rail .led-amber {
   color: var(--led-amber);
+}
+
+/* ---------- first-run polish ---------- */
+/* After each stop: the distance and time that decided it, and what to fix. */
+.verdict {
+  position: absolute;
+  left: var(--space-2);
+  right: var(--space-2);
+  top: 54%;
+  text-align: center;
+  pointer-events: none;
+}
+.verdict-nums {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  background: var(--ink-900);
+  border: 2px solid var(--paper-100);
+  box-shadow: var(--shadow-hard-sm);
+  font-size: var(--fs-48);
+  line-height: 52px;
+  color: var(--paper-100);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.verdict-dot {
+  color: var(--ink-500);
+}
+.verdict-why {
+  display: table;
+  margin: var(--space-1) auto 0;
+  padding: 0 var(--space-2);
+  background: var(--ink-900);
+  color: var(--led-amber);
+  font-size: var(--fs-32);
+  line-height: 40px;
+  box-shadow: var(--shadow-hard-sm);
+}
+.verdict-why.verdict-good {
+  color: var(--led-green);
+}
+@media (max-width: 600px) {
+  .verdict {
+    top: 384px;
+  }
+  .verdict-nums {
+    font-size: var(--fs-32);
+    line-height: 40px;
+  }
+}
+/* Run card: straight back to the stops that missed a stamp, in practice. */
+.nudge {
+  margin: var(--space-2) 0;
+}
+.nudge-btn {
+  display: block;
+  width: 100%;
+  margin-bottom: var(--space-1);
+  text-align: left;
+}
+/* Intro: the mini scene and a mini lever braking in step with it. */
+.howto-row {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 var(--space-2);
+}
+.howto-row .howto {
+  margin: 0;
+}
+.howto-lever {
+  position: relative;
+  width: 28px;
+  height: 64px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 4px 0;
+  box-sizing: border-box;
+  background: var(--hud-900);
+  box-shadow: inset 0 0 0 2px var(--ink-900);
+}
+.howto-lever i {
+  display: block;
+  height: 2px;
+  margin: 0 4px;
+  background: var(--ink-500);
+}
+.howto-handle {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 8px;
+  top: 4px;
+  background: var(--tactile-400);
+  box-shadow: inset 0 0 0 1px var(--ink-900);
+  animation: howto-lever 3.2s infinite steps(1);
+}
+@keyframes howto-lever {
+  0% {
+    top: 4px;
+  }
+  12% {
+    top: 34px;
+  }
+  38% {
+    top: 22px;
+  }
+  50% {
+    top: 12px;
+  }
+  88% {
+    top: 12px;
+  }
+  100% {
+    top: 4px;
+  }
 }

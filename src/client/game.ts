@@ -82,6 +82,7 @@ async function start(): Promise<void> {
       });
     },
     onRivalCycle: () => drive.cycleRival(),
+    onPracticeStop: (i) => drive.practiceStop(i),
     onTodayPost: () => {
       const id = run.daily?.departed?.todayPostId;
       if (id && id.startsWith('t3_')) navigateToPost(id as `t3_${string}`);

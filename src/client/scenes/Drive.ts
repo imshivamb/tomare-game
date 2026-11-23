@@ -24,14 +24,14 @@ import {
 import type { Sound } from '../audio';
 import type { Layout } from '../game';
 import { isNightHour, type SubmitResponse } from '../../shared/daily';
-import { levelLines } from '../../shared/stamps';
+import { levelLines, stopVerdict } from '../../shared/stamps';
 import { PALETTE } from '../../shared/theme';
 import { BOARD, layoutBoard } from '../station-board';
 import { markIntroSeenOnServer, submitStop } from '../daily';
 import { hintSeen, lightOverride, markHintSeen } from '../hints';
 import type { RunState } from '../run';
 import { station } from '../../shared/stations';
-import { fmtCm, nearMissText, type Hud } from '../ui';
+import { fmtCm, fmtS, nearMissText, type Hud } from '../ui';
 import { Confetti, Crew, Rain, Sparks, Straps } from './fx';
 
 /** Presentation tuning (never affects the sim or the score). */
@@ -65,6 +65,9 @@ const GUIDE = {
   everyTicks: 6,
 };
 const BOARD_MS = 1000;
+/** The first stop's BRAKE zone on the strip, around where the ideal drive starts braking (m):
+ * a little early, for reaction time. */
+const BRAKE_CUE = { beforeM: 6, afterM: 4 } as const;
 /** Test hook: `?autopilot` drives the ideal log through the normal lever path. */
 const PARAMS = new URLSearchParams(window.location.search);
 const AUTOPILOT = PARAMS.has('autopilot');
@@ -113,6 +116,8 @@ export class Drive extends Scene {
   private ghosts: { player: LogPlayer; img: Phaser.GameObjects.Container; name?: string }[] = [];
   /** Practice: which rival to race. -1 = all of them, -2 = none, i = rival i. */
   private rivalPick = -1;
+  /** First-ever stop: where the ideal drive starts braking, and its notch (the BRAKE cue). */
+  private brakeCue: { atM: number; notch: Notch } | null = null;
 
   private guidePredM: number | null = null;
   private guideDirty = true;
@@ -215,6 +220,7 @@ export class Drive extends Scene {
         rail: this.run.railResult ?? (this.run.daily && !this.run.daily.departed ? this.run.daily.rail : null),
         rank: this.run.rankResult ?? (this.run.daily?.rank ? { ...this.run.daily.rank, changed: false } : null),
         shareLabel: this.run.canShare ? 'SHARE TO COMMENTS' : 'COPY SCORECARD',
+        nudge: this.run.firstTimer,
       },
       stops: this.run.results.map((score, i) => ({ stop: this.run.stop(i), score })),
       run: total,
@@ -249,6 +255,7 @@ export class Drive extends Scene {
     this.lastRunCompare = null;
 
     this.buildWorld();
+    this.brakeCue = hintSeen('brake') ? null : this.idealBrake();
 
     // Ghosts on retries only (never on the first attempt): the pace ghost runs the ideal drive,
     // the "your best" ghost (tinted) replays your own best drive at this stop.
@@ -679,6 +686,18 @@ export class Drive extends Scene {
           ? null
           : { fromM: this.guidePredM - GUIDE.halfM, toM: this.guidePredM + GUIDE.halfM },
       zoneAlpha: live || this.phase === 'board' ? gAlpha : 0,
+      // Brake zone: a little before the ideal brake point to just after it.
+      brake:
+        this.brakeCue && (live || this.phase === 'board')
+          ? {
+              fromM: this.brakeCue.atM - BRAKE_CUE.beforeM,
+              toM: this.brakeCue.atM + BRAKE_CUE.afterM,
+              inside:
+                this.s.posM >= this.brakeCue.atM - BRAKE_CUE.beforeM &&
+                this.s.posM <= this.brakeCue.atM + BRAKE_CUE.afterM,
+              notch: NOTCH_LABELS[this.brakeCue.notch] ?? 'B',
+            }
+          : null,
     });
   }
 
@@ -709,6 +728,22 @@ export class Drive extends Scene {
     if (this.rivalPick === -1) return 'ALL';
     if (this.rivalPick === -2) return 'OFF';
     return (this.run.rivals()[this.rivalPick]?.username ?? 'ALL').toUpperCase();
+  }
+
+  /** Where (and with which notch) the ideal drive starts braking: the first stop's BRAKE cue. */
+  private idealBrake(): { atM: number; notch: Notch } | null {
+    const first = this.stop.idealLog.find((e) => e.notch > 0);
+    if (!first) return null;
+    const p = new LogPlayer(this.stop.idealLog, this.stop.conditions);
+    while (p.state.tick < first.tick && !p.state.stopped) p.step();
+    return { atM: p.state.posM, notch: first.notch };
+  }
+
+  /** The run card's "Practice this stop →": that stop, in practice, now. */
+  practiceStop(i: number): void {
+    this.run.restart();
+    this.run.index = Math.max(0, Math.min(this.run.count - 1, i));
+    this.scene.restart();
   }
 
   private stepGhosts(): void {
@@ -757,6 +792,7 @@ export class Drive extends Scene {
 
   private finish(): void {
     this.phase = 'payoff';
+    if (this.brakeCue) markHintSeen('brake');
     if (this.markHint) {
       this.markHint.destroy();
       this.markHint = null;
@@ -868,6 +904,13 @@ export class Drive extends Scene {
       this.sfx.thud();
     }
     this.hud.slamTier(sc.tier, nearMissText(sc), great);
+    // The numbers that decided it, big, with what to fix, for a moment before the card.
+    this.hud.showVerdict(
+      sc.fails.includes('overrun') ? 'OVERRUN' : fmtCm(sc.offsetCm),
+      sc.lateS === 0 ? 'on time' : fmtS(sc.lateS),
+      stopVerdict(sc),
+      sc.level === 'gold',
+    );
     if (sc.fell) {
       this.crew.fall();
       if (!sc.fails.includes('overrun')) this.sfx.groan();

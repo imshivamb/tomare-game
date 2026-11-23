@@ -120,3 +120,19 @@ export function stampHeadline(r: { level: Level; isNew: boolean; upgraded: boole
   if (r.isNew) return `NEW ${LEVEL_NAME[r.level]} STAMP`;
   return `${LEVEL_NAME[r.level]} STAMP`;
 }
+
+/**
+ * What went wrong (or right), in a few words, for the big readout before the result card:
+ * judged against the next level up, so it names the thing to fix. "braked too late",
+ * "came in too fast", "spot on".
+ */
+export function stopVerdict(sc: StopScore): string {
+  if (sc.fails.includes('overrun')) return 'braked too late';
+  if (sc.fails.includes('short')) return 'braked too early';
+  const next = nextLevel(sc.level);
+  if (!next) return 'spot on';
+  const why: string[] = [];
+  if (!meetsDistance(next, Math.abs(sc.offsetCm))) why.push(sc.offsetCm > 0 ? 'braked too late' : 'braked too early');
+  if (!meetsTime(next, sc.lateS)) why.push(sc.lateS > 0 ? 'too slow at the end' : 'came in too fast');
+  return why.length ? why.join(', ') : 'nearly there';
+}

@@ -90,6 +90,13 @@ export class RunState {
     return this.daily?.rivals[i] ?? [];
   }
 
+  /** A new driver (still a Trainee; offline: no finished run before this one). */
+  get firstTimer(): boolean {
+    const rank = this.rankResult ?? this.daily?.rank;
+    if (rank) return rank.rank === 'Trainee';
+    return this.progress.run.totals.length <= 1;
+  }
+
   /** The finished daily run can be shared (once a day, on today's post). */
   get canShare(): boolean {
     const d = this.daily;

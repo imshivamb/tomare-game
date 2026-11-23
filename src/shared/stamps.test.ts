@@ -8,6 +8,7 @@ import {
   parseStampEntry,
   stampDetail,
   stampHeadline,
+  stopVerdict,
 } from './stamps';
 
 function sc(p: Partial<StopScore>): StopScore {
@@ -116,5 +117,18 @@ describe('tier explainer: the level earned, or the near miss', () => {
     expect(stampDetail(undefined)).toBe('Ink needs within 75 cm, at most 8 s late, on the daily run.');
     expect(stampDetail({ level: 'ink', count: 1 })).toBe('INK (1 daily stop). SILVER needs within 20 cm, ±4 s.');
     expect(stampDetail({ level: 'gold', count: 4 })).toBe('GOLD (4 daily stops). Top level.');
+  });
+});
+
+describe('the verdict before the result card', () => {
+  it('names what to fix, judged against the next level', () => {
+    expect(stopVerdict(sc({ offsetCm: 42, lateS: 0.4 }))).toBe('braked too late');
+    expect(stopVerdict(sc({ offsetCm: -30, lateS: 0 }))).toBe('braked too early');
+    expect(stopVerdict(sc({ offsetCm: 4, lateS: 3.1 }))).toBe('too slow at the end');
+    expect(stopVerdict(sc({ offsetCm: 4, lateS: -2.5 }))).toBe('came in too fast');
+    expect(stopVerdict(sc({ offsetCm: 120, lateS: 9 }))).toBe('braked too late, too slow at the end');
+    expect(stopVerdict(sc({ offsetCm: 3, lateS: 0.5 }))).toBe('spot on');
+    expect(stopVerdict(sc({ fails: ['overrun'], offsetCm: 900 }))).toBe('braked too late');
+    expect(stopVerdict(sc({ fails: ['short'], offsetCm: -600 }))).toBe('braked too early');
   });
 });

@@ -38,6 +38,8 @@ type Handlers = {
   onRivalCycle: () => string;
   /** An old post's banner: go to today's post. */
   onTodayPost: () => void;
+  /** The run card's "Practice this stop →". */
+  onPracticeStop: (index: number) => void;
   onStampBook: () => void;
   /** Dev toggle: cycle the forced lighting; returns the new label. */
   onLightCycle: () => string;
@@ -72,6 +74,8 @@ export type StripState = {
   platformToM: number;
   zone: { fromM: number; toM: number } | null;
   zoneAlpha: number;
+  /** First stop only: where to start braking; `inside` while the train is in it (it pulses). */
+  brake: { fromM: number; toM: number; inside: boolean; notch: string } | null;
 };
 
 export type RunInfo = {
@@ -155,6 +159,39 @@ export function setStampImage(img: HTMLImageElement, url: string, level: Level |
   src.src = url;
 }
 
+/** A small pixel hand pointing at the lever handle (drawn from rects; colours from CSS). */
+function pixelHand(): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const rows = [
+    '....XX......',
+    '...XOOX.....',
+    '...XOOX.....',
+    '...XOOXXX...',
+    'XXXXOOXOOXX.',
+    'XOOXOOXOOXOX',
+    'XOOOOOOOOOOX',
+    '.XOOOOOOOOOX',
+    '..XOOOOOOOX.',
+    '...XXXXXXX..',
+  ];
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 12 ${rows.length}`);
+  svg.setAttribute('class', 'pixel-hand');
+  rows.forEach((r, y) =>
+    [...r].forEach((c, x) => {
+      if (c === '.') return;
+      const px = document.createElementNS(NS, 'rect');
+      px.setAttribute('x', String(x));
+      px.setAttribute('y', String(y));
+      px.setAttribute('width', '1');
+      px.setAttribute('height', '1');
+      px.setAttribute('class', c === 'X' ? 'hand-ink' : 'hand-skin');
+      svg.append(px);
+    }),
+  );
+  return svg;
+}
+
 /** "Senior Driver at 50 stops and 3 golds: 12 stops, 1 gold to go." */
 export function rankNext(r: RankView): string {
   const n = r.next;
@@ -225,7 +262,7 @@ export class Hud {
   private readonly guideLine: HTMLElement;
   private readonly runLine: HTMLElement;
   private readonly mult: HTMLElement;
-  private readonly strip: Record<'platform' | 'zone' | 'mark' | 'train', HTMLElement>;
+  private readonly strip: Record<'platform' | 'zone' | 'brake' | 'mark' | 'train', HTMLElement>;
   private readonly progressLabel: HTMLElement;
   private readonly progressDots: HTMLElement;
   private readonly modeTag: HTMLElement;
@@ -241,6 +278,8 @@ export class Hud {
   private readonly toastEl: HTMLElement;
   private readonly rivalChip: HTMLElement;
   private readonly departed: HTMLElement;
+  private readonly verdict: HTMLElement;
+  private readonly brakeCall: HTMLElement;
   private rivalTags: HTMLElement[] = [];
   private readonly lever: HTMLElement;
   private readonly leverHint: HTMLElement;
@@ -265,6 +304,8 @@ export class Hud {
     this.best = el('div', 'newbest hidden', this.overlay);
     this.banner = el('div', 'banner hidden', this.overlay);
     this.call = el('div', 'call hidden', this.overlay, 'Yoshi!');
+    // After every stop: distance and time, big, and what went wrong, before the result card.
+    this.verdict = el('div', 'verdict hidden', this.overlay);
     // An old post: its train has left; today's run is on today's post.
     this.departed = el('button', 'departed hidden', this.overlay);
     el('span', '', this.departed, 'This train has departed · ');
@@ -282,12 +323,14 @@ export class Hud {
     this.strip = {
       platform: el('div', 'strip-platform', track),
       zone: el('div', 'strip-zone hidden', track),
+      brake: el('div', 'strip-brake hidden', track),
       mark: el('div', 'strip-mark', track),
       train: el('div', 'strip-train', track),
     };
     el('i', '', this.strip.zone);
     el('i', '', this.strip.zone);
     el('i', '', this.strip.zone);
+
 
     // Under the strip: the guide's verdict and the slip warning.
     const mid = el('div', 'hud-mid', this.panel);
@@ -342,8 +385,12 @@ export class Hud {
     el('div', 'lever-slot', this.lever);
     this.handle = el('div', 'lever-handle', this.lever);
     for (let i = 0; i < 3; i++) el('i', '', this.handle);
-    this.leverHint = el('div', 'lever-hint hidden', this.panel);
-    for (let i = 0; i < 3; i++) el('i', '', this.leverHint);
+    // First-ever stop: a hand moves a ghost of the handle down one notch, until your first input.
+    this.brakeCall = el('div', 'brake-call hidden', this.panel, 'BRAKE NOW');
+    this.leverHint = el('div', 'lever-hint hidden', this.lever);
+    const ghost = el('div', 'lever-handle lever-ghost', this.leverHint);
+    for (let i = 0; i < 3; i++) el('i', '', ghost);
+    ghost.append(pixelHand());
     this.lever.addEventListener('pointerdown', (e) => {
       this.firstInput();
       this.dragging = e.pointerId;
@@ -456,6 +503,14 @@ export class Hud {
     } else {
       this.strip.zone.classList.add('hidden');
     }
+    const b = this.strip.brake;
+    b.classList.toggle('hidden', !s.brake);
+    if (s.brake) {
+      place(b, s.brake.fromM, s.brake.toM);
+      b.classList.toggle('strip-brake-now', s.brake.inside);
+    }
+    this.brakeCall.classList.toggle('hidden', !s.brake?.inside);
+    if (s.brake?.inside) this.brakeCall.textContent = `BRAKE NOW \u00b7 ${s.brake.notch}`;
   }
 
   setRun(info: RunInfo): void {
@@ -567,6 +622,18 @@ export class Hud {
     el('div', 'newbest-word', this.best, 'NEW BEST!');
     if (improvement) el('div', 'newbest-sub', this.best, improvement);
     this.best.classList.remove('hidden');
+  }
+
+  /** "+42 cm · +1.3 s" and "braked too late", over the scene until the result card. */
+  showVerdict(cm: string, time: string, why: string, good: boolean): void {
+    this.verdict.replaceChildren();
+    const nums = el('div', 'verdict-nums', this.verdict);
+    el('span', '', nums, cm);
+    el('span', 'verdict-dot', nums, ' · ');
+    el('span', '', nums, time);
+    el('div', good ? 'verdict-why verdict-good' : 'verdict-why', this.verdict, why);
+    this.verdict.classList.remove('hidden');
+    restart(this.verdict, 'slam');
   }
 
   /** An old post's banner (null hides it). */
@@ -749,6 +816,8 @@ export class Hud {
       rank: (RankView & { changed: boolean }) | null;
       /** SHARE posts to today's comments (else it copies). */
       shareLabel: string;
+      /** A first-time player: stops that missed a stamp get "Practice this stop →". */
+      nudge: boolean;
     };
   }): void {
     this.clearPayoff();
@@ -794,6 +863,19 @@ export class Hud {
         score ? (score.fails.includes('overrun') ? 'OVERRUN' : fmtCm(score.offsetCm)) : '-',
       );
     });
+
+    if (dl.nudge) {
+      // Learn in practice, not on the daily run: a way straight back to each stop without a stamp.
+      const missed = a.stops.map((x, i) => ({ ...x, i })).filter((x) => !x.score?.level);
+      if (missed.length) {
+        const box = el('div', 'nudge', card);
+        for (const m of missed.slice(0, 3)) {
+          const b = el('button', 'btn-small nudge-btn', box, `Practice ${m.stop.name} \u2192`);
+          b.addEventListener('click', () => this.h.onPracticeStop(m.i));
+        }
+        el('div', 'card-small', box, 'No stamp there yet: practice it, it never costs your daily run.');
+      }
+    }
 
     const totalRow = el('div', 'run-total-row', card);
     const total = el('div', 'run-total', totalRow);
@@ -883,10 +965,14 @@ export class Hud {
     const title = el('div', 'intro-title', card);
     el('span', '', title, 'Tomare! ');
     el('span', 'intro-ja', title, '止まれ');
-    el('div', 'intro-line', card, 'Drag the lever down to brake.');
-    el('div', 'intro-line', card, 'Stop the train\u2019s orange door exactly on the orange mark, on time.');
+    el('div', 'intro-line', card, 'Stop the orange door on the orange mark.');
 
-    const anim = el('div', 'howto', card);
+    const demo = el('div', 'howto-row', card);
+    const anim = el('div', 'howto', demo);
+    // The lever beside it, braking in step with the train: N, a firm notch, easing off to B1.
+    const lever = el('div', 'howto-lever', demo);
+    for (let i = 0; i < 5; i++) el('i', '', lever);
+    el('div', 'howto-handle', lever);
     const train = el('div', 'howto-train', anim);
     const img = (cls: string, file: string, parent: HTMLElement) => {
       const i = el('img', cls, parent);
@@ -978,7 +1064,7 @@ export class Hud {
 
   /** The card repeats the tier and cm, so the payoff texts over the scene go. */
   private clearPayoff(): void {
-    for (const e of [this.tierEl, this.offset, this.banner, this.call, this.best]) e.classList.add('hidden');
+    for (const e of [this.tierEl, this.offset, this.banner, this.call, this.best, this.verdict]) e.classList.add('hidden');
   }
 
   reset(): void {
@@ -989,6 +1075,7 @@ export class Hud {
     this.timeouts = [];
     this.frames = [];
     for (const e of [
+      this.verdict,
       this.tierEl,
       this.offset,
       this.banner,

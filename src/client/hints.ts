@@ -1,11 +1,11 @@
 /**
- * First-time hints (no text tutorials): a pulsing "drag down" on the lever until the first notch,
- * a bouncing arrow over the stop mark on the very first approach. Remembered in localStorage;
+ * First-time hints (no text tutorials): a hand moving the lever one notch until the first input,
+ * a bouncing arrow over the stop mark and a pulsing BRAKE zone on the strip on the very first stop. Remembered in localStorage;
  * blocked storage just means the hints show again.
  */
 const KEY = 'tomare.hints.v1';
 
-export type HintId = 'lever' | 'mark' | 'intro';
+export type HintId = 'lever' | 'mark' | 'intro' | 'brake';
 
 function read(): Record<string, boolean> {
   try {
