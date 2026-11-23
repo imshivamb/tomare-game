@@ -17,6 +17,16 @@
     "dir": "dist/server",
     "entry": "index.cjs"
   },
+  "permissions": {
+    "redis": true,
+    "reddit": {
+      "enable": true,
+      "scope": "user",
+      "asUser": [
+        "SUBMIT_COMMENT"
+      ]
+    }
+  },
   "menu": {
     "items": [
       {
@@ -47,6 +57,16 @@
         "endpoint": "/internal/menu/stamp-stats"
       },
       {
+        "label": "Tomare: post shift report now",
+        "description": "Posts a day's shift report comment on its post (normally done at midnight UTC)",
+        "location": [
+          "subreddit",
+          "post"
+        ],
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/shift-report"
+      },
+      {
         "label": "Tomare: reset my daily run (dev)",
         "description": "Play today's scored run again",
         "location": [
@@ -70,7 +90,8 @@
   },
   "forms": {
     "routeForm": "/internal/form/route-submit",
-    "statsForm": "/internal/form/stats-ok"
+    "statsForm": "/internal/form/stats-ok",
+    "shiftReportForm": "/internal/form/shift-report-submit"
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"

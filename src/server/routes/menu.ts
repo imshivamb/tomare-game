@@ -50,6 +50,28 @@ menu.post('/route-preview', async (c) => {
   );
 });
 
+/** Moderators: post a day's shift report now (a form asks which day; today by default). */
+menu.post('/shift-report', async (c) => {
+  return c.json<UiResponse>(
+    {
+      showForm: {
+        name: 'shiftReportForm',
+        form: {
+          title: 'Tomare: post shift report now',
+          description:
+            "Comments the day's shift report on that day's post, as the app. Midnight UTC does this for the day that just ended; once a day is posted, midnight skips it.",
+          fields: [
+            { name: 'day', label: 'Day (YYYY-MM-DD, UTC)', type: 'string', defaultValue: utcDay(new Date()) },
+            { name: 'again', label: 'Post again if already posted', type: 'boolean', defaultValue: false },
+          ],
+          acceptLabel: 'Post',
+        },
+      },
+    },
+    200,
+  );
+});
+
 /** Dev tool (moderators): forget my daily run today, so the scored path can be tested again. */
 menu.post('/reset-daily', async (c) => {
   const { userId, username } = context;
