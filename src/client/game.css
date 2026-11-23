@@ -704,20 +704,38 @@ button {
   animation: slam 0.2s ease-out;
 }
 
+/* ---------- panels that scroll inside themselves ----------
+   Result cards, the run card, the stamp book, the leaderboard and the intro fill the post
+   (#app is the viewport's height) and scroll inside when their content is taller: wheel,
+   trackpad and touch. They align with auto margins, never justify-content: a flex-end or
+   centred column that overflows spills off the top, where it can't be scrolled to. */
+.result,
+.book,
+.intro {
+  max-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  pointer-events: auto;
+}
+
 /* ---------- result cards ---------- */
 .result {
   position: absolute;
   inset: 0;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   padding: var(--space-4) var(--space-2) var(--space-6);
   box-sizing: border-box;
-  pointer-events: auto;
-  touch-action: pan-y;
   z-index: 10;
+}
+/* Sits at the bottom when it fits; scrolls from its top when it doesn't. */
+.result > :first-child {
+  margin-top: auto;
 }
 /* The scene stays visible, dimmed, behind the card. */
 .result::before {
@@ -1053,11 +1071,11 @@ button {
   }
 }
 
-/* Stamp book: a card over the run result. */
+/* Stamp book: a card over the run result. Fixed, so it covers the post however far the run
+   card behind it is scrolled (the leaderboard, .lb, sits on #app instead). */
 .book {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1222,15 +1240,16 @@ button {
   inset: 0;
   z-index: 20;
   display: flex;
-  align-items: center;
-  justify-content: center;
   padding: var(--space-4) var(--space-2);
   box-sizing: border-box;
-  pointer-events: auto;
+}
+/* Centred when it fits; scrolls from its top when it doesn't. */
+.intro > .card {
+  margin: auto;
 }
 .intro::before {
   content: '';
-  position: absolute;
+  position: fixed;
   inset: 0;
   background: var(--ink-900);
   opacity: 0.6;
@@ -1339,7 +1358,12 @@ button {
 .lb {
   position: absolute;
   z-index: 15;
-  justify-content: center;
+}
+.lb > :first-child {
+  margin-top: auto;
+}
+.lb > :last-child {
+  margin-bottom: auto;
 }
 .lb-table {
   margin: var(--space-2) 0;
