@@ -101,40 +101,50 @@ export const LEVEL_NAME: Record<Level, string> = { ink: 'INK', silver: 'SILVER',
 
 // ---------------------------------------------------------------- the shared railway
 
-/** Driver ranks, lowest first: earned by counted daily stops and gold stamps (both at least). */
+/** Driver ranks, lowest first: earned by completed daily runs, counted daily stops and gold
+ * stamps (all at least). A Trainee becomes a Driver by finishing a first daily run. */
 export type Rank = 'Trainee' | 'Driver' | 'Senior Driver' | 'Veteran' | 'Master Driver';
-export const RANKS: readonly { rank: Rank; stops: number; golds: number }[] = [
-  { rank: 'Trainee', stops: 0, golds: 0 },
-  { rank: 'Driver', stops: 10, golds: 0 },
-  { rank: 'Senior Driver', stops: 50, golds: 3 },
-  { rank: 'Veteran', stops: 150, golds: 10 },
-  { rank: 'Master Driver', stops: 300, golds: 20 },
+export type RankRule = { rank: Rank; runs: number; stops: number; golds: number };
+export const RANKS: readonly RankRule[] = [
+  { rank: 'Trainee', runs: 0, stops: 0, golds: 0 },
+  { rank: 'Driver', runs: 1, stops: 0, golds: 0 },
+  { rank: 'Senior Driver', runs: 1, stops: 50, golds: 3 },
+  { rank: 'Veteran', runs: 1, stops: 150, golds: 10 },
+  { rank: 'Master Driver', runs: 1, stops: 300, golds: 20 },
 ];
 
 export const COMMUNITY = {
   /** A daily stop is on time within this many seconds of the timetable (either way). */
   onTimeS: 2,
-  /** Today's community goal: this many PERFECT daily stops across the subreddit. */
-  goalPerfects: 25,
+  /** Today's community goal: max(goalMinPerfects, goalDriverShare of today's drivers, rounded up)
+   * PERFECT daily stops across the subreddit (see goalTarget). */
+  goalMinPerfects: 5,
+  goalDriverShare: 0.3,
   /** How many of today's best drivers race as ghosts at each stop. */
   rivals: 3,
 } as const;
 
-export function rankFor(stops: number, golds: number): Rank {
+/** Today's community goal in PERFECT stops, from today's drivers (finished daily runs). */
+export function goalTarget(drivers: number): number {
+  return Math.max(COMMUNITY.goalMinPerfects, Math.ceil(COMMUNITY.goalDriverShare * Math.max(0, drivers)));
+}
+
+export function rankFor(runs: number, stops: number, golds: number): Rank {
   let r: Rank = 'Trainee';
-  for (const x of RANKS) if (stops >= x.stops && golds >= x.golds) r = x.rank;
+  for (const x of RANKS) if (runs >= x.runs && stops >= x.stops && golds >= x.golds) r = x.rank;
   return r;
 }
 
 /** What the next rank needs, or null at the top. */
-export function nextRank(stops: number, golds: number): { rank: Rank; stops: number; golds: number } | null {
-  const i = RANKS.findIndex((x) => x.rank === rankFor(stops, golds));
+export function nextRank(runs: number, stops: number, golds: number): RankRule | null {
+  const i = RANKS.findIndex((x) => x.rank === rankFor(runs, stops, golds));
   return RANKS[i + 1] ?? null;
 }
 
-/** Tomorrow's bonus when today's goal is met: a night run on even day numbers, a bonus stop on odd. */
+/** Tomorrow's bonus when today's goal is met: a night run on even day numbers, a bonus stop on odd.
+ * A day that is already a night run (night lighting) gets the bonus stop instead. */
 export type Bonus = 'night' | 'extra';
-export function bonusFor(dayNumber: number): Bonus {
-  return dayNumber % 2 === 0 ? 'night' : 'extra';
+export function bonusFor(dayNumber: number, alreadyNight = false): Bonus {
+  return dayNumber % 2 === 0 && !alreadyNight ? 'night' : 'extra';
 }
 export const BONUS_NAME: Record<Bonus, string> = { night: 'NIGHT RUN', extra: 'BONUS STOP' };

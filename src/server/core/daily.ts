@@ -242,13 +242,14 @@ export async function submitStop(
     await store.hSet(stampsKey(a.userId), { [def.id]: JSON.stringify(st.book.stamps[def.id]) });
     stamp = { stationId: def.id, level: st.level, isNew: st.isNew, upgraded: st.upgraded };
   }
-  const rank = await recordDriverStop(store, a.userId, before, stamps);
+  stops[a.index] = toDailyStop(score);
+  const completed = nextDailyIndex(stops) === null;
+  const rank = await recordDriverStop(store, a.userId, before, stamps, completed);
 
   let leaderboardTotal: number | null = null;
   let streak: SubmitResponse['streak'] = null;
   let rail: SubmitResponse['rail'] = null;
-  stops[a.index] = toDailyStop(score);
-  if (nextDailyIndex(stops) === null) {
+  if (completed) {
     leaderboardTotal = dailyTotal(stops);
     await store.zAdd(lbKey(a.day), { member: a.username, score: leaderboardTotal });
     const r = recordCompletion(await loadStreak(store, a.userId), a.day);

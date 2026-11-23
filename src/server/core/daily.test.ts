@@ -24,6 +24,7 @@ import {
   submitStop,
   type Store,
 } from './daily';
+import { routeFor } from './community';
 import { fakeStore } from './fake-store.test-helper';
 
 const DAY = '2026-11-22';
@@ -145,9 +146,9 @@ describe('streaks on the server', () => {
     let last;
     for (let d = 0; d < 3; d++) {
       const day = addDays(DAY, d);
-      const r = generateRoute(day);
+      const r = await routeFor(store, day); // a full run meets the goal: the next day has a bonus stop
       const logs = r.stops.map((s) => resolveCached(s).idealLog);
-      for (let i = 0; i < 5; i++) last = await submitStop(store, { ...user, day, index: i, log: logs[i] ?? [] });
+      for (let i = 0; i < r.stops.length; i++) last = await submitStop(store, { ...user, day, index: i, log: logs[i] ?? [] });
     }
     expect(last?.streak).toMatchObject({ current: 3, best: 3, milestone: 3 });
     expect((await loadStreak(store, user.userId)).lastDay).toBe(addDays(DAY, 2));

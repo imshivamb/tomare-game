@@ -1,7 +1,7 @@
 import type { DailyStop, RailStats, RankView, Rival } from '../../shared/daily';
 import { runGrade } from '../../shared/progress';
 import { addDays, dayNumber, withBonus, type DailyRoute } from '../../shared/route-gen';
-import { BONUS_NAME, bonusFor, COMMUNITY, nextRank, rankFor, type Bonus } from '../../shared/rules';
+import { BONUS_NAME, bonusFor, goalTarget, nextRank, rankFor, COMMUNITY, type Bonus } from '../../shared/rules';
 import { validateLog, type InputLog } from '../../shared/sim/replay';
 import { TIERS, type StopScore } from '../../shared/sim/score';
 import type { StampBook } from '../../shared/stamps';
@@ -14,7 +14,7 @@ import { getRoute, type Store } from './daily';
  *   rivallog:{day}:{index}    hash, username = { points, tier, log } (the server-replayed log)
  *   rail:{day}                hash: drivers, stops, ontime, perfects (the shared railway)
  *   bonus:{day}               the bonus a day runs with, set the day before when the goal is met
- *   driver:{userId}           hash: stops (counted daily stops, for the driver rank)
+ *   driver:{userId}           hash: stops (counted daily stops), runs (completed daily runs), for the driver rank
  *   shared:{day}:{userId}     one scorecard share per user per day
  *   report:{day}              the shift report was posted
  */
@@ -108,16 +108,23 @@ export async function loadRivals(store: Store, day: string, stops: number, you: 
 
 // ---------------------------------------------------------------- the shared railway
 
-/** A counted daily stop joins the subreddit's numbers; reaching the goal unlocks tomorrow's bonus. */
+/** The bonus `day` would get if the day before meets its goal (no night run on a night day). */
+export async function bonusForDay(store: Store, day: string): Promise<Bonus> {
+  return bonusFor(dayNumber(day), (await getRoute(store, day)).lighting === 'night');
+}
+
+/** A counted daily stop joins the subreddit's numbers; reaching the goal unlocks tomorrow's bonus.
+ * The goal grows with today's drivers (goalTarget); once met, tomorrow's bonus stays. */
 export async function recordRailStop(store: Store, day: string, score: StopScore): Promise<void> {
   const k = railKey(day);
   await store.hIncrBy(k, 'stops', 1);
   if (score.tier !== 'MISS' && Math.abs(score.lateS) <= COMMUNITY.onTimeS) await store.hIncrBy(k, 'ontime', 1);
   if (score.tier === 'PERFECT') {
     const perfects = await store.hIncrBy(k, 'perfects', 1);
-    if (perfects >= COMMUNITY.goalPerfects) {
+    const drivers = Number((await store.hGetAll(k)).drivers ?? 0) || 0;
+    if (perfects >= goalTarget(drivers)) {
       const tomorrow = addDays(day, 1);
-      await store.set(bonusKey(tomorrow), bonusFor(dayNumber(tomorrow)), { nx: true });
+      await store.set(bonusKey(tomorrow), await bonusForDay(store, tomorrow), { nx: true });
     }
   }
   await store.expire(k, 30 * 24 * 3600);
@@ -132,44 +139,51 @@ export async function railStats(store: Store, day: string): Promise<RailStats> {
   const n = (f: string) => Number(h[f] ?? 0) || 0;
   const stops = n('stops');
   const perfects = n('perfects');
+  const drivers = n('drivers');
   const tomorrow = addDays(day, 1);
+  const unlocked = await bonusOf(store, tomorrow);
   return {
-    drivers: n('drivers'),
+    drivers,
     stops,
     onTimePct: stops ? Math.round((100 * n('ontime')) / stops) : null,
     perfects,
     goal: {
-      target: COMMUNITY.goalPerfects,
+      target: goalTarget(drivers),
       perfects,
-      met: perfects >= COMMUNITY.goalPerfects,
-      bonus: bonusFor(dayNumber(tomorrow)),
+      // Met when the target was reached at the time (more drivers later raise it, never undo it).
+      met: unlocked !== null || perfects >= goalTarget(drivers),
+      bonus: unlocked ?? (await bonusForDay(store, tomorrow)),
     },
-    today: await bonusOf(store, day),
+    today: (await routeFor(store, day)).bonus ?? null,
   };
 }
 
 // ---------------------------------------------------------------- driver rank
 
-export function rankView(stops: number, stamps: StampBook): RankView {
+export function rankView(runs: number, stops: number, stamps: StampBook): RankView {
   const golds = Object.values(stamps.stamps).filter((e) => e.level === 'gold').length;
-  return { rank: rankFor(stops, golds), stops, golds, next: nextRank(stops, golds) };
+  return { rank: rankFor(runs, stops, golds), runs, stops, golds, next: nextRank(runs, stops, golds) };
 }
 
 export async function loadRank(store: Store, userId: string, stamps: StampBook): Promise<RankView> {
   const h = await store.hGetAll(driverKey(userId));
-  return rankView(Number(h.stops ?? 0) || 0, stamps);
+  return rankView(Number(h.runs ?? 0) || 0, Number(h.stops ?? 0) || 0, stamps);
 }
 
-/** A counted daily stop: one more toward the next rank. `before` = the stamp book before this stop. */
+/** A counted daily stop (and, on the last one, a completed run): toward the next rank.
+ * `before` = the stamp book before this stop. */
 export async function recordDriverStop(
   store: Store,
   userId: string,
   before: StampBook,
   after: StampBook,
+  completedRun: boolean,
 ): Promise<RankView & { changed: boolean }> {
-  const stops = await store.hIncrBy(driverKey(userId), 'stops', 1);
-  const was = rankView(stops - 1, before);
-  const now = rankView(stops, after);
+  const k = driverKey(userId);
+  const stops = await store.hIncrBy(k, 'stops', 1);
+  const runs = completedRun ? await store.hIncrBy(k, 'runs', 1) : Number((await store.hGetAll(k)).runs ?? 0) || 0;
+  const was = rankView(completedRun ? runs - 1 : runs, stops - 1, before);
+  const now = rankView(runs, stops, after);
   return { ...now, changed: now.rank !== was.rank };
 }
 

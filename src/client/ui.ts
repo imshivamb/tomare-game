@@ -195,6 +195,7 @@ export function rankNext(r: RankView): string {
   const n = r.next;
   if (!n) return `${r.stops} daily stops · ${r.golds} gold stamps · top rank`;
   const need: string[] = [];
+  if (n.runs > r.runs) need.push(n.runs - r.runs === 1 && r.runs === 0 ? 'finish a daily run' : `${n.runs - r.runs} more daily runs`);
   if (n.stops > r.stops) need.push(`${n.stops - r.stops} more daily ${n.stops - r.stops === 1 ? 'stop' : 'stops'}`);
   if (n.golds > r.golds) need.push(`${n.golds - r.golds} more gold ${n.golds - r.golds === 1 ? 'stamp' : 'stamps'}`);
   return `${n.rank.toUpperCase()}: ${need.join(', ')}`;

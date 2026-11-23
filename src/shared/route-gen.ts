@@ -200,8 +200,10 @@ export function generateRoute(day: string, salt = 0): DailyRoute {
  * The day with the bonus yesterday's drivers unlocked: a night run (night lighting), or one bonus
  * stop, the next station along the way the route was going.
  */
-export function withBonus(route: DailyRoute, bonus: Bonus): DailyRoute {
+export function withBonus(route: DailyRoute, unlocked: Bonus): DailyRoute {
   if (route.bonus) return route;
+  // A day that is already a night run gets the bonus stop instead.
+  const bonus: Bonus = unlocked === 'night' && route.lighting === 'night' ? 'extra' : unlocked;
   if (bonus === 'night') return { ...route, bonus, lighting: 'night', title: `${route.title} · Night run` };
   const n = route.stops.length;
   const last = station(route.stops[n - 1]?.id ?? '');

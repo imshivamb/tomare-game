@@ -39,9 +39,11 @@ export type RailStats = {
 
 export type RankView = {
   rank: Rank;
+  /** Completed daily runs. */
+  runs: number;
   stops: number;
   golds: number;
-  next: { rank: Rank; stops: number; golds: number } | null;
+  next: { rank: Rank; runs: number; stops: number; golds: number } | null;
 };
 
 export type DailyState = {
