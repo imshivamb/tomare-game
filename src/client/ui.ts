@@ -75,7 +75,7 @@ export type StripState = {
   zone: { fromM: number; toM: number } | null;
   zoneAlpha: number;
   /** First stop only: where to start braking; `inside` while the train is in it (it pulses). */
-  brake: { fromM: number; toM: number; inside: boolean; notch: string } | null;
+  brake: { fromM: number; toM: number; inside: boolean } | null;
 };
 
 export type RunInfo = {
@@ -510,7 +510,6 @@ export class Hud {
       b.classList.toggle('strip-brake-now', s.brake.inside);
     }
     this.brakeCall.classList.toggle('hidden', !s.brake?.inside);
-    if (s.brake?.inside) this.brakeCall.textContent = `BRAKE NOW \u00b7 ${s.brake.notch}`;
   }
 
   setRun(info: RunInfo): void {
