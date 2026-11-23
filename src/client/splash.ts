@@ -4,6 +4,7 @@ import { BONUS_NAME } from '../shared/rules';
 import { generateRoute, type DailyRoute } from '../shared/route-gen';
 import { applyCssTokens } from '../shared/theme';
 import { requestIntro, requestLeaderboard } from './hints';
+import { followShift } from './shift';
 
 /** The inline splash: today's LED departure board and a big DEPART. */
 applyCssTokens(document.documentElement);
@@ -70,6 +71,13 @@ async function load(): Promise<void> {
   }
   const r = s.rail;
   $('rail')?.classList.remove('hidden');
+  if (s.shift) {
+    // Drivers on shift now, live over realtime.
+    followShift(s.shift, (n) => {
+      $('rail-shift')?.classList.remove('hidden');
+      text('rail-shift', `ON SHIFT NOW ${n} ${n === 1 ? 'DRIVER' : 'DRIVERS'}`);
+    });
+  }
   text('rail-today', `TODAY ${r.drivers} DRIVERS · ON TIME ${r.onTimePct ?? '--'}% · ${r.perfects} PERFECT`);
   if (r.today) {
     $('rail-bonus')?.classList.remove('hidden');

@@ -94,7 +94,8 @@ export type SubmitResponse = {
 
 export type ShareResponse = { status: 'posted' | 'already' | 'not-finished' | 'failed'; as: 'user' | 'app' | null };
 
-export type LeaderRow = { rank: number; username: string; total: number; grade: Grade };
+/** `comment`: the player's shared scorecard comment today (a reddit.com URL), if they shared. */
+export type LeaderRow = { rank: number; username: string; total: number; grade: Grade; comment?: string };
 export type Leaderboard = { day: string; number: number; top: LeaderRow[]; you: LeaderRow | null; players: number };
 
 /** The splash's LED board in one call. */
@@ -111,7 +112,14 @@ export type SplashState = {
   rank: RankView | null;
   /** Set on an old post: practice only, with a way to today's post. */
   departed: { todayPostId: string | null } | null;
+  /** Drivers on shift now (today's post only), and the realtime channel that updates it. */
+  shift: ShiftState | null;
 };
+
+/** Drivers on shift now: how many have today's game open, and the realtime channel for updates. */
+export type ShiftState = { count: number; channel: string };
+/** What the realtime channel carries. */
+export type ShiftMessage = { onShift: number };
 
 /** The stop index that counts next on the daily run, or null when the daily run is done. */
 export function nextDailyIndex(stops: readonly (DailyStop | null)[]): number | null {

@@ -1389,6 +1389,21 @@ button {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A name with a shared scorecard: opens the comment. */
+.lb-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.lb-link:hover,
+.lb-link:focus-visible {
+  color: var(--yamanote-500);
+}
 .lb-grade {
   text-align: center;
   color: var(--paper-100);

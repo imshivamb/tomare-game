@@ -9,8 +9,9 @@ import { RunState } from './run';
 import { Boot } from './scenes/Boot';
 import { Drive } from './scenes/Drive';
 import { generateRoute } from '../shared/route-gen';
-import { navigateToPost } from '@devvit/web/client';
+import { navigateTo, navigateToPost } from '@devvit/web/client';
 import { fetchDaily, fetchLeaderboard, shareToComments } from './daily';
+import { joinShift } from './shift';
 import {
   LIGHT_CYCLE,
   hintSeen,
@@ -83,6 +84,9 @@ async function start(): Promise<void> {
     },
     onRivalCycle: () => drive.cycleRival(),
     onPracticeStop: (i) => drive.practiceStop(i),
+    onOpenComment: (url) => {
+      if (/^https:\/\/(www\.)?reddit\.com\//.test(url)) navigateTo(url);
+    },
     onTodayPost: () => {
       const id = run.daily?.departed?.todayPostId;
       if (id && id.startsWith('t3_')) navigateToPost(id as `t3_${string}`);
@@ -131,6 +135,8 @@ async function start(): Promise<void> {
   run.setRoute(run.daily?.route ?? generateRoute(new Date().toISOString().slice(0, 10)));
   if (run.daily) run.mergeBests(run.daily.bests);
   hud.showDeparted(!!run.daily?.departed);
+  // Drivers on shift now: today's post only (an old post is practice on a past day).
+  if (run.daily && !run.daily.departed) joinShift((n) => hud.setOnShift(n));
   BOOT.stations = (run.route?.stops ?? []).map((s) => s.id);
   const openLeaderboard = () => {
     hud.showLeaderboard(null);

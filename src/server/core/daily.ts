@@ -16,6 +16,7 @@ import { validateLog } from '../../shared/sim/replay';
 import { multipliers, TIERS } from '../../shared/sim/score';
 import { LEVELS, RULES, type Level } from '../../shared/rules';
 import {
+  shareLinks,
   railStats,
   recordDriverStop,
   recordRailDriver,
@@ -65,6 +66,8 @@ export type Store = {
   /** How many members score strictly higher. */
   zCountAbove(key: string, score: number): Promise<number>;
   zCard(key: string): Promise<number>;
+  /** Remove members scoring below `score`. */
+  zRemBelow(key: string, score: number): Promise<void>;
 };
 
 const DAILY_TTL_S = 3 * 24 * 3600;
@@ -315,11 +318,12 @@ export function formatStats(c: LevelCounts): string {
 
 // ---------------------------------------------------------------- leaderboard
 
-function row(rank: number, username: string, total: number, stops: number): LeaderRow {
-  return { rank, username, total, grade: runGrade(total, stops) };
+function row(rank: number, username: string, total: number, stops: number, comment?: string): LeaderRow {
+  const r: LeaderRow = { rank, username, total, grade: runGrade(total, stops) };
+  return comment ? { ...r, comment } : r;
 }
 
-/** Today's top 10 and your rank (1 = best; ties share a rank). */
+/** Today's top 10 and your rank (1 = best; ties share a rank); names link to shared scorecards. */
 export async function getLeaderboard(
   store: Store,
   day: string,
@@ -329,12 +333,13 @@ export async function getLeaderboard(
 ): Promise<Leaderboard> {
   const key = lbKey(day);
   const top = await store.zTop(key, 10);
+  const links = await shareLinks(store, day);
   const rows: LeaderRow[] = [];
-  for (const m of top) rows.push(row(1 + (await store.zCountAbove(key, m.score)), m.member, m.score, stops));
+  for (const m of top) rows.push(row(1 + (await store.zCountAbove(key, m.score)), m.member, m.score, stops, links[m.member]));
   let you: LeaderRow | null = null;
   if (username) {
     const s = await store.zScore(key, username);
-    if (s !== undefined) you = row(1 + (await store.zCountAbove(key, s)), username, s, stops);
+    if (s !== undefined) you = row(1 + (await store.zCountAbove(key, s)), username, s, stops, links[username]);
   }
   return { day, number, top: rows, you, players: await store.zCard(key) };
 }

@@ -11,6 +11,7 @@ import {
   loadRivals,
   railStats,
   recordRailDriver,
+  recordShareLink,
   releaseShare,
   routeFor,
   shareText,
@@ -253,6 +254,20 @@ describe('driver rank', () => {
 });
 
 describe('share and the shift report', () => {
+  it('leaderboard names link to their shared scorecard comment, when there is one', async () => {
+    const store = fakeStore();
+    await fullRun(store, 'ace');
+    await fullRun(store, 'bob', late);
+    await recordShareLink(store, DAY, 'ace', 'https://www.reddit.com/r/test/comments/abc/post/def456/');
+    await recordShareLink(store, DAY, 'bob', 'javascript:alert(1)'); // not a reddit.com URL: ignored
+    const lb = await getLeaderboard(store, DAY, route.number, 'bob', 5);
+    expect(lb.top.map((r) => [r.username, r.comment])).toEqual([
+      ['ace', 'https://www.reddit.com/r/test/comments/abc/post/def456/'],
+      ['bob', undefined],
+    ]);
+    expect(lb.you?.comment).toBeUndefined();
+  }, 30000);
+
   it('one share per user per day (a failed post frees it)', async () => {
     const store = fakeStore();
     expect(await claimShare(store, DAY, 't2_a')).toBe(true);

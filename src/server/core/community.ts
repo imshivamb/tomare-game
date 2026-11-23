@@ -17,6 +17,7 @@ import { getRoute, type Store } from './daily';
  *   driver:{userId}           hash: stops (counted daily stops), runs (completed daily runs), for the driver rank
  *   shared:{day}:{userId}     one scorecard share per user per day
  *   report:{day}              the shift report was posted
+ *   sharelinks:{day}          hash, username = URL of their shared scorecard comment
  */
 const TTL_S = 3 * 24 * 3600;
 const postDayKey = (postId: string) => `postday:${postId}`;
@@ -199,6 +200,19 @@ export async function hasShared(store: Store, day: string, userId: string): Prom
 
 export async function releaseShare(store: Store, day: string, userId: string): Promise<void> {
   await store.del(sharedKey(day, userId));
+}
+
+const shareLinksKey = (day: string) => `sharelinks:${day}`;
+
+/** Remember where a player's shared scorecard is, for the leaderboard to link to. */
+export async function recordShareLink(store: Store, day: string, username: string, url: string): Promise<void> {
+  if (!/^https:\/\/(www\.)?reddit\.com\//.test(url)) return;
+  await store.hSet(shareLinksKey(day), { [username]: url });
+  await store.expire(shareLinksKey(day), TTL_S);
+}
+
+export async function shareLinks(store: Store, day: string): Promise<Record<string, string>> {
+  return store.hGetAll(shareLinksKey(day));
 }
 
 export function claimReport(store: Store, day: string): Promise<boolean> {

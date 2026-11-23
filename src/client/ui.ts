@@ -40,6 +40,8 @@ type Handlers = {
   onTodayPost: () => void;
   /** The run card's "Practice this stop →". */
   onPracticeStop: (index: number) => void;
+  /** A leaderboard name: open that player's shared scorecard comment. */
+  onOpenComment: (url: string) => void;
   onStampBook: () => void;
   /** Dev toggle: cycle the forced lighting; returns the new label. */
   onLightCycle: () => string;
@@ -201,9 +203,14 @@ export function rankNext(r: RankView): string {
   return `${n.rank.toUpperCase()}: ${need.join(', ')}`;
 }
 
-/** The shared railway as LED rows: today's numbers, the goal and what it unlocks. */
+/** Drivers on shift now, as last heard (null: unknown, rows stay hidden). */
+let onShiftNow: number | null = null;
+const shiftText = (n: number) => `ON SHIFT NOW ${n} ${n === 1 ? 'DRIVER' : 'DRIVERS'}`;
+
+/** The shared railway as LED rows: who's on shift now, today's numbers, the goal and what it unlocks. */
 export function railRows(parent: HTMLElement, r: RailStats): void {
   const led = el('div', 'rail', parent);
+  el('div', `led-row led-amber on-shift-row${onShiftNow === null ? ' hidden' : ''}`, led, onShiftNow === null ? '' : shiftText(onShiftNow));
   el('div', 'led-row', led, `TODAY ${r.drivers} DRIVERS · ON TIME ${r.onTimePct ?? '--'}% · ${r.perfects} PERFECT`);
   if (r.today) el('div', 'led-row led-amber', led, `RUNNING TODAY: ${BONUS_NAME[r.today]}`);
   el(
@@ -253,6 +260,8 @@ export class Hud {
   private readonly notchLabel: HTMLElement;
   private readonly needle: HTMLElement;
   private readonly ledName: HTMLElement;
+  private readonly shiftRow: HTMLElement;
+  private readonly shiftCount: HTMLElement;
   private readonly ledDue: HTMLElement;
   private readonly handle: HTMLElement;
   private readonly clock: HTMLElement;
@@ -351,6 +360,10 @@ export class Hud {
     this.ledDue = el('span', 'led-dim', due, '');
     this.clock = el('span', 'led-clock', due, '');
     this.dist = el('div', 'led-row', led, '');
+    // Drivers on shift now (today's post only): hidden until the server answers.
+    this.shiftRow = el('div', 'led-row hidden', led);
+    el('span', 'led-dim', this.shiftRow, 'ON SHIFT');
+    this.shiftCount = el('span', 'led-name', this.shiftRow, '');
     this.mult = el('div', 'chip mult', right, '\u00d71');
 
     const mute = el('button', 'mute', this.panel, 'SOUND ON');
@@ -1011,7 +1024,13 @@ export class Hud {
       const addRow = (r: Leaderboard['top'][number], you: boolean) => {
         const tr = el('div', you ? 'lb-row lb-you' : 'lb-row', table);
         el('span', 'lb-rank', tr, `${r.rank}`);
-        el('span', 'lb-name', tr, r.username);
+        if (r.comment) {
+          // Shared today: the name opens their scorecard comment.
+          const url = r.comment;
+          const a = el('button', 'lb-name lb-link', tr, r.username);
+          a.title = `u/${r.username}'s scorecard`;
+          a.addEventListener('click', () => this.h.onOpenComment(url));
+        } else el('span', 'lb-name', tr, r.username);
         el('span', 'lb-total', tr, String(r.total));
         el('span', `lb-grade grade-${r.grade.toLowerCase()}`, tr, r.grade);
       };
@@ -1027,8 +1046,22 @@ export class Hud {
         card,
         lb.you ? `You are #${lb.you.rank} of ${lb.players}` : `${lb.players} finished today. Finish the daily run to get on it.`,
       );
+      if ([...lb.top, ...(lb.you ? [lb.you] : [])].some((r) => r.comment)) {
+        el('div', 'card-small', card, 'Underlined names shared their scorecard: tap to open the comment.');
+      }
     }
     el('button', 'btn btn-primary', card, 'BACK').addEventListener('click', () => this.closeLeaderboard());
+  }
+
+  /** Drivers on shift now: the LED board's row and the run card's railway row, live. */
+  setOnShift(n: number): void {
+    onShiftNow = Math.max(0, Math.round(n));
+    this.shiftRow.classList.remove('hidden');
+    this.shiftCount.textContent = String(onShiftNow);
+    for (const e of document.querySelectorAll<HTMLElement>('.on-shift-row')) {
+      e.textContent = shiftText(onShiftNow);
+      e.classList.remove('hidden');
+    }
   }
 
   get leaderboardOpen(): boolean {

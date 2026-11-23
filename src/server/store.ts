@@ -17,4 +17,7 @@ export const store: Store = {
   zCountAbove: async (k, s) =>
     (await redis.zRange(k, s, Number.MAX_SAFE_INTEGER, { by: 'score' })).filter((m) => m.score > s).length,
   zCard: (k) => redis.zCard(k),
+  zRemBelow: async (k, s) => {
+    await redis.zRemRangeByScore(k, Number.MIN_SAFE_INTEGER, s - 1);
+  },
 };

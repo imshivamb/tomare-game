@@ -25,7 +25,8 @@
       "asUser": [
         "SUBMIT_COMMENT"
       ]
-    }
+    },
+    "realtime": true
   },
   "menu": {
     "items": [

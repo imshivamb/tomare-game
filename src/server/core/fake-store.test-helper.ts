@@ -54,6 +54,9 @@ export function fakeStore(): Store & { z: Map<string, Map<string, number>> } {
     zScore: async (k, m) => z.get(k)?.get(m),
     zCountAbove: async (k, s) => zs(k).filter(([, v]) => v > s).length,
     zCard: async (k) => z.get(k)?.size ?? 0,
+    zRemBelow: async (k, s) => {
+      for (const [m, v] of zs(k)) if (v < s) z.get(k)?.delete(m);
+    },
   };
 }
 

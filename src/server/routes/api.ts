@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { context, reddit } from '@devvit/web/server';
+import { context, realtime, reddit } from '@devvit/web/server';
 import {
   nextDailyIndex,
   parseLog,
@@ -8,6 +8,8 @@ import {
   type Leaderboard,
   type RankView,
   type ShareResponse,
+  type ShiftMessage,
+  type ShiftState,
   type SplashState,
   type SubmitResponse,
 } from '../../shared/daily';
@@ -21,6 +23,7 @@ import {
   loadRank,
   loadRivals,
   railStats,
+  recordShareLink,
   releaseShare,
   routeFor,
   shareText,
@@ -39,6 +42,7 @@ import {
   submitStop,
   utcDay,
 } from '../core/daily';
+import { heartbeat, leaveShift, shiftChannel, shiftCount, type ShiftCount } from '../core/presence';
 import { store } from '../store';
 
 type ErrorResponse = { status: 'error'; message: string };
@@ -172,14 +176,23 @@ api.post('/share', async (c) => {
   if (!(await claimShare(store, day, userId))) return c.json<ShareResponse>({ status: 'already', as: null });
   const total = dailyTotal(stops);
   const id = postId as `t3_${string}`;
+  const link = async (url: string) => {
+    try {
+      await recordShareLink(store, day, username, url);
+    } catch (e) {
+      console.error(`share link for ${username} not saved: ${e}`);
+    }
+  };
   try {
-    await reddit.submitComment({ id, text: shareText(route, stops, total, null), runAs: 'USER' });
+    const comment = await reddit.submitComment({ id, text: shareText(route, stops, total, null), runAs: 'USER' });
+    await link(comment.url);
     return c.json<ShareResponse>({ status: 'posted', as: 'user' });
   } catch (e) {
     console.error(`share as user failed, posting as the app: ${e}`);
   }
   try {
-    await reddit.submitComment({ id, text: shareText(route, stops, total, username), runAs: 'APP' });
+    const comment = await reddit.submitComment({ id, text: shareText(route, stops, total, username), runAs: 'APP' });
+    await link(comment.url);
     return c.json<ShareResponse>({ status: 'posted', as: 'app' });
   } catch (e) {
     console.error(`share failed: ${e}`);
@@ -193,6 +206,39 @@ api.get('/leaderboard', async (c) => {
   const day = await postDay(utcDay(new Date()));
   const route = await routeFor(store, day);
   return c.json<Leaderboard>(await getLeaderboard(store, day, route.number, context.username ?? null, route.stops.length));
+});
+
+/** Push a changed on-shift count to everyone watching today's post (best effort). */
+async function pushShift(day: string, s: ShiftCount): Promise<ShiftState> {
+  const channel = shiftChannel(day);
+  if (s.changed) {
+    try {
+      await realtime.send<ShiftMessage>(channel, { onShift: s.count });
+    } catch (e) {
+      console.error(`on-shift push failed: ${e}`);
+    }
+  }
+  return { count: s.count, channel };
+}
+
+/** Who is on shift: an open game on today's post says so every PRESENCE.heartbeatMs, and
+ * `{ leave: true }` when it closes. The member is the user (or an anonymous session). */
+api.post('/shift', async (c) => {
+  const today = utcDay(new Date());
+  if ((await postDay(today)) !== today) return c.json<ShiftState | null>(null);
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    body = null;
+  }
+  const o = typeof body === 'object' && body !== null ? body : {};
+  const session = 'session' in o && typeof o.session === 'string' && /^[a-z0-9]{6,40}$/i.test(o.session) ? o.session : null;
+  const member = context.userId ?? (session ? `anon:${session}` : null);
+  if (!member) return c.json<ShiftState | null>(null, 400);
+  const now = Date.now();
+  const s = 'leave' in o && o.leave === true ? await leaveShift(store, today, member, now) : await heartbeat(store, today, member, now);
+  return c.json<ShiftState>(await pushShift(today, s));
 });
 
 /** Everything the splash's LED board shows, in one call. */
@@ -213,6 +259,7 @@ api.get('/splash', async (c) => {
     rail: await railStats(store, day),
     rank,
     departed: day !== today ? { todayPostId: await getPostId(store, today) } : null,
+    shift: day === today ? await pushShift(day, await shiftCount(store, day, Date.now())) : null,
   });
 });
 
