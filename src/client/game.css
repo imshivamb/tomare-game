@@ -137,18 +137,6 @@ button {
   left: 42%;
   right: 42%;
 }
-/* First stop: where to start braking; it pulses while the train is in it. */
-.strip-brake {
-  position: absolute;
-  top: -4px;
-  height: 16px;
-  box-sizing: border-box;
-  border: 2px solid var(--led-amber);
-}
-.strip-brake-now {
-  background: var(--led-amber);
-  animation: pulse 0.4s steps(2) infinite;
-}
 .strip-mark {
   position: absolute;
   top: -3px;
@@ -428,20 +416,6 @@ button {
   transform: translateY(-50%) rotate(90deg);
   shape-rendering: crispEdges;
   filter: drop-shadow(2px 2px 0 var(--ink-900));
-}
-/* First stop: called out beside the lever while the train is in the BRAKE zone. */
-.brake-call {
-  position: absolute;
-  right: 100px;
-  bottom: calc(var(--space-2) + min(34vh, 320px) - 28px);
-  padding: 0 var(--space-2);
-  background: var(--led-amber);
-  color: var(--ink-900);
-  font-size: var(--fs-32);
-  line-height: 40px;
-  box-shadow: var(--shadow-hard-sm);
-  animation: pulse 0.4s steps(2) infinite;
-  pointer-events: none;
 }
 .hand-ink {
   fill: var(--ink-900);

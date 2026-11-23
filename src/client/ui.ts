@@ -74,8 +74,6 @@ export type StripState = {
   platformToM: number;
   zone: { fromM: number; toM: number } | null;
   zoneAlpha: number;
-  /** First stop only: where to start braking; `inside` while the train is in it (it pulses). */
-  brake: { fromM: number; toM: number; inside: boolean } | null;
 };
 
 export type RunInfo = {
@@ -262,7 +260,7 @@ export class Hud {
   private readonly guideLine: HTMLElement;
   private readonly runLine: HTMLElement;
   private readonly mult: HTMLElement;
-  private readonly strip: Record<'platform' | 'zone' | 'brake' | 'mark' | 'train', HTMLElement>;
+  private readonly strip: Record<'platform' | 'zone' | 'mark' | 'train', HTMLElement>;
   private readonly progressLabel: HTMLElement;
   private readonly progressDots: HTMLElement;
   private readonly modeTag: HTMLElement;
@@ -279,7 +277,6 @@ export class Hud {
   private readonly rivalChip: HTMLElement;
   private readonly departed: HTMLElement;
   private readonly verdict: HTMLElement;
-  private readonly brakeCall: HTMLElement;
   private rivalTags: HTMLElement[] = [];
   private readonly lever: HTMLElement;
   private readonly leverHint: HTMLElement;
@@ -323,14 +320,12 @@ export class Hud {
     this.strip = {
       platform: el('div', 'strip-platform', track),
       zone: el('div', 'strip-zone hidden', track),
-      brake: el('div', 'strip-brake hidden', track),
       mark: el('div', 'strip-mark', track),
       train: el('div', 'strip-train', track),
     };
     el('i', '', this.strip.zone);
     el('i', '', this.strip.zone);
     el('i', '', this.strip.zone);
-
 
     // Under the strip: the guide's verdict and the slip warning.
     const mid = el('div', 'hud-mid', this.panel);
@@ -386,7 +381,6 @@ export class Hud {
     this.handle = el('div', 'lever-handle', this.lever);
     for (let i = 0; i < 3; i++) el('i', '', this.handle);
     // First-ever stop: a hand moves a ghost of the handle down one notch, until your first input.
-    this.brakeCall = el('div', 'brake-call hidden', this.panel, 'BRAKE NOW');
     this.leverHint = el('div', 'lever-hint hidden', this.lever);
     const ghost = el('div', 'lever-handle lever-ghost', this.leverHint);
     for (let i = 0; i < 3; i++) el('i', '', ghost);
@@ -503,13 +497,6 @@ export class Hud {
     } else {
       this.strip.zone.classList.add('hidden');
     }
-    const b = this.strip.brake;
-    b.classList.toggle('hidden', !s.brake);
-    if (s.brake) {
-      place(b, s.brake.fromM, s.brake.toM);
-      b.classList.toggle('strip-brake-now', s.brake.inside);
-    }
-    this.brakeCall.classList.toggle('hidden', !s.brake?.inside);
   }
 
   setRun(info: RunInfo): void {

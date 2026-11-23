@@ -65,9 +65,6 @@ const GUIDE = {
   everyTicks: 6,
 };
 const BOARD_MS = 1000;
-/** The first stop's BRAKE zone on the strip: around the point where B4 stops on the mark, starting
- * a few metres early for reaction time (m). Not the ideal drive's point: that one needs B5–B6. */
-const BRAKE_CUE = { notch: 4 as Notch, beforeM: 4, afterM: 6 } as const;
 /** Test hook: `?autopilot` drives the ideal log through the normal lever path. */
 const PARAMS = new URLSearchParams(window.location.search);
 const AUTOPILOT = PARAMS.has('autopilot');
@@ -116,8 +113,6 @@ export class Drive extends Scene {
   private ghosts: { player: LogPlayer; img: Phaser.GameObjects.Container; name?: string }[] = [];
   /** Practice: which rival to race. -1 = all of them, -2 = none, i = rival i. */
   private rivalPick = -1;
-  /** First-ever stop: where a moderate notch should go in (the BRAKE cue), door position, m. */
-  private brakeCue: { atM: number } | null = null;
 
   private guidePredM: number | null = null;
   private guideDirty = true;
@@ -255,8 +250,6 @@ export class Drive extends Scene {
     this.lastRunCompare = null;
 
     this.buildWorld();
-    const cueM = hintSeen('brake') ? null : this.moderateBrakeM();
-    this.brakeCue = cueM === null ? null : { atM: cueM };
 
     // Ghosts on retries only (never on the first attempt): the pace ghost runs the ideal drive,
     // the "your best" ghost (tinted) replays your own best drive at this stop.
@@ -687,17 +680,6 @@ export class Drive extends Scene {
           ? null
           : { fromM: this.guidePredM - GUIDE.halfM, toM: this.guidePredM + GUIDE.halfM },
       zoneAlpha: live || this.phase === 'board' ? gAlpha : 0,
-      // Brake zone: a little before the ideal brake point to just after it.
-      brake:
-        this.brakeCue && (live || this.phase === 'board')
-          ? {
-              fromM: this.brakeCue.atM - BRAKE_CUE.beforeM,
-              toM: this.brakeCue.atM + BRAKE_CUE.afterM,
-              inside:
-                this.s.posM >= this.brakeCue.atM - BRAKE_CUE.beforeM &&
-                this.s.posM <= this.brakeCue.atM + BRAKE_CUE.afterM,
-            }
-          : null,
     });
   }
 
@@ -728,20 +710,6 @@ export class Drive extends Scene {
     if (this.rivalPick === -1) return 'ALL';
     if (this.rivalPick === -2) return 'OFF';
     return (this.run.rivals()[this.rivalPick]?.username ?? 'ALL').toUpperCase();
-  }
-
-  /** The first stop's BRAKE cue: the coasting position from which a moderate notch
-   * (BRAKE_CUE.notch, B4) stops the train on the mark. Braking there with B3–B5 and adjusting
-   * stays on the platform without B6–B7 (also on wet rails, where B6+ slips). */
-  private moderateBrakeM(): number | null {
-    const c = this.stop.conditions;
-    let s = initialState(c);
-    for (let t = 0; t < 120 * 60 && !s.stopped; t++) {
-      const p = predictStop(s, BRAKE_CUE.notch, c);
-      if (p && p.posM >= this.stop.markM) return s.posM;
-      s = step(s, 0, c);
-    }
-    return null;
   }
 
   /** The run card's "Practice this stop →": that stop, in practice, now. */
@@ -797,7 +765,6 @@ export class Drive extends Scene {
 
   private finish(): void {
     this.phase = 'payoff';
-    if (this.brakeCue) markHintSeen('brake');
     if (this.markHint) {
       this.markHint.destroy();
       this.markHint = null;
