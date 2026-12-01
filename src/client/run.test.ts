@@ -75,3 +75,19 @@ describe('resuming a daily run', () => {
     expect(r.index).toBe(0);
   });
 });
+
+describe('race a ghost', () => {
+  it('your weakest stop with rivals, else your weakest stop', () => {
+    const d = { ...daily(0), rivals: route.stops.map(() => []) } as DailyState;
+    const r = runWith(d);
+    expect(r.raceTarget()).toBeNull();
+    LOGS.forEach((log, i) => {
+      r.index = i;
+      r.record(replayStop(route.stops[i]!, log), log);
+    });
+    // Stops 1 (overrun) and 2 (short) score least; with no rivals, the first of the weakest.
+    expect(r.raceTarget()).toEqual({ index: 1, rival: null });
+    d.rivals[3] = [{ username: 'fast', points: 1200, tier: 'PERFECT', log: [] }];
+    expect(r.raceTarget()).toEqual({ index: 3, rival: 'fast' });
+  });
+});

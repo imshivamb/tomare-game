@@ -110,6 +110,20 @@ export class RunState {
     return this.daily?.rivals[i] ?? [];
   }
 
+  /**
+   * The run card's "race a ghost": the stop you scored least at among those with rival ghosts
+   * today (raced against its fastest rival), else the stop you scored least at (your pace and
+   * best ghosts). Null before a stop has a result.
+   */
+  raceTarget(): { index: number; rival: string | null } | null {
+    const scored = this.results.flatMap((r, i) => (r ? [{ i, pts: r.points }] : []));
+    if (!scored.length) return null;
+    const withRivals = scored.filter((x) => this.rivals(x.i).length > 0);
+    const pool = withRivals.length ? withRivals : scored;
+    const worst = pool.reduce((a, b) => (b.pts < a.pts ? b : a));
+    return { index: worst.i, rival: this.rivals(worst.i)[0]?.username ?? null };
+  }
+
   /** A new driver (still a Trainee; offline: no finished run before this one). */
   get firstTimer(): boolean {
     const rank = this.rankResult ?? this.daily?.rank;

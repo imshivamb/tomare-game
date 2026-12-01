@@ -1,5 +1,5 @@
 import { NOTCH_LABELS, clampNotch, type Notch } from '../shared/sim/notches';
-import type { Leaderboard, RailStats, RankView, StreakView } from '../shared/daily';
+import type { Leaderboard, RailShare, RailStats, RankView, StreakView } from '../shared/daily';
 import type { Grade, RunComparison, StopComparison } from '../shared/progress';
 import { EXPRESS_KMH } from '../shared/route-gen';
 import type { RunTotal, StopScore, Tier } from '../shared/sim/score';
@@ -40,6 +40,8 @@ type Handlers = {
   onTodayPost: () => void;
   /** The run card's "Practice this stop →". */
   onPracticeStop: (index: number) => void;
+  /** Practise a stop with the ghosts racing from the first try. */
+  onRaceGhost: (index: number) => void;
   /** A leaderboard name: open that player's shared scorecard comment. */
   onOpenComment: (url: string) => void;
   onStampBook: () => void;
@@ -221,6 +223,23 @@ export function railRows(parent: HTMLElement, r: RailStats): void {
       ? `GOAL MET! TOMORROW: ${BONUS_NAME[r.goal.bonus]}`
       : `GOAL ${r.goal.perfects}/${r.goal.target} PERFECT → TOMORROW: ${BONUS_NAME[r.goal.bonus]}`,
   );
+}
+
+/** Under the railway board: your finished run's part in today's numbers. */
+function railYouRows(parent: HTMLElement, y: RailShare): void {
+  const box = el('div', 'rail rail-you', parent);
+  el('div', 'led-row led-amber', box, `YOUR RUN: ${y.onTime}/${y.stops} ON TIME · ${y.perfects} PERFECT`);
+  if (y.afterPct === null) return;
+  const after = `${y.afterPct.toFixed(1)}%`;
+  const line =
+    y.beforePct === null
+      ? `YOU OPENED TODAY'S PUNCTUALITY AT ${after}`
+      : y.afterPct > y.beforePct
+        ? `YOU RAISED PUNCTUALITY ${y.beforePct.toFixed(1)}% → ${after}`
+        : y.afterPct < y.beforePct
+          ? `PUNCTUALITY ${y.beforePct.toFixed(1)}% → ${after}`
+          : `YOU KEPT PUNCTUALITY AT ${after}`;
+  el('div', 'led-row', box, line);
 }
 
 /** Speed dial: 0..60 km/h over a 240° sweep (−120° … +120°, 0° = up). */
@@ -802,6 +821,14 @@ export class Hud {
 
   showRunResult(a: {
     stops: { stop: Stop; score: StopScore | null }[];
+    /** "Missed the Shibuya gold stamp by 4 cm." (closest first). */
+    nearMisses: string[];
+    /** What your finished daily run did for today's railway. */
+    railYou: RailShare | null;
+    /** Time to tomorrow's route, e.g. "7h 12m"; null on an old post. */
+    nextTrain: string | null;
+    /** Which stop "race a ghost" opens, and the rival raced there (null: your own ghosts). */
+    race: { index: number; rival: string | null } | null;
     run: RunTotal;
     peakMult: number;
     grade: Grade;
@@ -848,6 +875,7 @@ export class Hud {
       el('div', 'card-small', card, rankNext(rk));
     }
     if (dl.rail) railRows(card, dl.rail);
+    if (a.railYou) railYouRows(card, a.railYou);
 
     const squares = el('div', 'squares', card);
     a.stops.forEach(({ stop, score }, i) => {
@@ -863,6 +891,11 @@ export class Hud {
         score ? (score.fails.includes('overrun') ? 'OVERRUN' : fmtCm(score.offsetCm)) : '-',
       );
     });
+
+    if (a.nearMisses.length) {
+      const nm = el('div', 'near-misses', card);
+      for (const line of a.nearMisses) el('div', 'card-compare near-miss-line', nm, line);
+    }
 
     if (dl.nudge) {
       // Learn in practice, not on the daily run: a way straight back to each stop without a stamp.
@@ -906,6 +939,13 @@ export class Hud {
       this.h.onStampBook(),
     );
     el('button', 'btn-small', minor, dl.shareLabel).addEventListener('click', () => this.h.onShare());
+    const race = a.race;
+    if (race) {
+      const name = (a.stops[race.index]?.stop.name ?? '').toUpperCase();
+      const label = race.rival ? `RACE u/${race.rival} AT ${name} \u2192` : `RACE YOUR GHOST AT ${name} \u2192`;
+      el('button', 'btn-small race-btn', card, label).addEventListener('click', () => this.h.onRaceGhost(race.index));
+    }
+    if (a.nextTrain) el('div', 'card-small next-train', card, `NEXT TRAIN IN ${a.nextTrain}`);
     el('button', 'btn btn-primary', card, 'PLAY AGAIN').addEventListener('click', () =>
       this.h.onRunAgain(),
     );

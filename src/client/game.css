@@ -1634,3 +1634,24 @@ button {
     top: 4px;
   }
 }
+
+/* Run card hooks: near misses, your part in the railway, race a ghost, next train. */
+.near-misses {
+  margin-bottom: var(--space-2);
+}
+.near-miss-line {
+  color: var(--stamp-red);
+}
+.rail-you {
+  margin-top: calc(-1 * var(--space-1));
+}
+.race-btn {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.next-train {
+  margin-top: var(--space-2);
+  text-align: center;
+}

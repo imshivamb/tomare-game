@@ -23,8 +23,8 @@ import {
 } from '../art';
 import type { Sound } from '../audio';
 import type { Layout } from '../game';
-import { isNightHour, type SubmitResponse } from '../../shared/daily';
-import { levelLines, stopVerdict } from '../../shared/stamps';
+import { fmtWait, isNightHour, msToNextTrain, nextDailyIndex, railShare, type SubmitResponse } from '../../shared/daily';
+import { levelLines, nearMissLines, stopVerdict } from '../../shared/stamps';
 import { PALETTE } from '../../shared/theme';
 import { BOARD, layoutBoard } from '../station-board';
 import { markIntroSeenOnServer, submitStop } from '../daily';
@@ -68,6 +68,8 @@ const BOARD_MS = 1000;
 /** Test hook: `?autopilot` drives the ideal log through the normal lever path. */
 const PARAMS = new URLSearchParams(window.location.search);
 const AUTOPILOT = PARAMS.has('autopilot');
+/** `?autopilot=<ticks>`: the ideal drive shifted by that many ticks (a near miss on demand). */
+const AUTOPILOT_SHIFT = Math.trunc(Number(PARAMS.get('autopilot')) || 0);
 const TEST_HOOKS = AUTOPILOT || PARAMS.has('test');
 /** Preview hook: `?theme=night` (or day/rain) forces the look of every stop. */
 const THEME_OVERRIDE: Theme | null = ((v) => (v === 'day' || v === 'rain' || v === 'night' ? v : null))(
@@ -218,12 +220,35 @@ export class Drive extends Scene {
         nudge: this.run.firstTimer,
       },
       stops: this.run.results.map((score, i) => ({ stop: this.run.stop(i), score })),
+      nearMisses: nearMissLines(
+        this.run.results.map((score, i) => ({ name: this.run.stop(i).name, score })),
+        this.run.countedThisRun.some(Boolean),
+      ),
+      railYou: this.railYou(),
+      // Today's post only: an old post's day has gone.
+      nextTrain: this.run.daily?.departed ? null : fmtWait(msToNextTrain(Date.now())),
+      race: this.run.raceTarget(),
       run: total,
       peakMult: this.run.peakMult(),
       grade: runGrade(total.total, this.run.count),
       compare: this.lastRunCompare,
     });
     if (this.lastRunCompare?.newBest) this.sfx.newBest();
+  }
+
+  /** Your finished daily run's share of today's railway (it is already in the numbers). */
+  private railYou() {
+    const d = this.run.daily;
+    const rail = this.run.railResult ?? d?.rail;
+    if (!d || d.departed || !d.username || !rail || nextDailyIndex(d.stops) !== null) return null;
+    return railShare(rail, d.stops);
+  }
+
+  /** The run card's "race a ghost": practise that stop with the ghosts on from the first try. */
+  raceGhost(i: number): void {
+    this.rivalPick = -1;
+    this.run.attempts[i] = Math.max(1, this.run.attempts[i] ?? 0);
+    this.practiceStop(i);
   }
 
   // ---- scene ----
@@ -580,7 +605,7 @@ export class Drive extends Scene {
       this.acc += dtS;
       while (this.acc >= DT) {
         if (AUTOPILOT) {
-          const e = this.stop.idealLog.find((ev) => ev.tick === this.s.tick);
+          const e = this.stop.idealLog.find((ev) => Math.max(0, ev.tick + AUTOPILOT_SHIFT) === this.s.tick);
           if (e) this.setLever(e.notch);
         }
         this.recorder.record(this.s.tick, this.lever);

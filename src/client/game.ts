@@ -84,6 +84,7 @@ async function start(): Promise<void> {
     },
     onRivalCycle: () => drive.cycleRival(),
     onPracticeStop: (i) => drive.practiceStop(i),
+    onRaceGhost: (i) => drive.raceGhost(i),
     onOpenComment: (url) => {
       if (/^https:\/\/(www\.)?reddit\.com\//.test(url)) navigateTo(url);
     },

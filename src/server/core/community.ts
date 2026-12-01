@@ -1,4 +1,4 @@
-import type { DailyStop, RailStats, RankView, Rival } from '../../shared/daily';
+import { isOnTime, type DailyStop, type RailStats, type RankView, type Rival } from '../../shared/daily';
 import { runGrade } from '../../shared/progress';
 import { addDays, dayNumber, withBonus, type DailyRoute } from '../../shared/route-gen';
 import { BONUS_NAME, bonusFor, goalTarget, nextRank, rankFor, COMMUNITY, type Bonus } from '../../shared/rules';
@@ -119,7 +119,7 @@ export async function bonusForDay(store: Store, day: string): Promise<Bonus> {
 export async function recordRailStop(store: Store, day: string, score: StopScore): Promise<void> {
   const k = railKey(day);
   await store.hIncrBy(k, 'stops', 1);
-  if (score.tier !== 'MISS' && Math.abs(score.lateS) <= COMMUNITY.onTimeS) await store.hIncrBy(k, 'ontime', 1);
+  if (isOnTime(score)) await store.hIncrBy(k, 'ontime', 1);
   if (score.tier === 'PERFECT') {
     const perfects = await store.hIncrBy(k, 'perfects', 1);
     const drivers = Number((await store.hGetAll(k)).drivers ?? 0) || 0;
@@ -147,6 +147,7 @@ export async function railStats(store: Store, day: string): Promise<RailStats> {
     drivers,
     stops,
     onTimePct: stops ? Math.round((100 * n('ontime')) / stops) : null,
+    onTime: n('ontime'),
     perfects,
     goal: {
       target: goalTarget(drivers),

@@ -1,12 +1,14 @@
 import {
   LEVEL_NAME,
   levelNeeds,
+  levelOfTier,
   levelRank,
   levelRule,
   LEVELS,
   meetsDistance,
   meetsTime,
   nextLevel,
+  RULES,
   type Level,
 } from './rules';
 import type { StopScore } from './sim/score';
@@ -135,4 +137,25 @@ export function stopVerdict(sc: StopScore): string {
   if (!meetsDistance(next, Math.abs(sc.offsetCm))) why.push(sc.offsetCm > 0 ? 'braked too late' : 'braked too early');
   if (!meetsTime(next, sc.lateS)) why.push(sc.lateS > 0 ? 'too slow at the end' : 'came in too fast');
   return why.length ? why.join(', ') : 'nearly there';
+}
+
+/**
+ * The run card's hook: the stops that just missed the next level, closest first (a higher level
+ * first on a tie). On the daily run they missed a stamp; in practice, a grade.
+ * "Missed the Shibuya gold stamp by 4 cm." / "Shibuya: 0.3 s off GREAT."
+ */
+export function nearMissLines(
+  stops: readonly { name: string; score: StopScore | null }[],
+  stamps: boolean,
+  max = 2,
+): string[] {
+  const misses = stops.flatMap(({ name, score }) => (score?.nearMiss ? [{ name, nm: score.nearMiss }] : []));
+  // Compare cm and seconds on the same footing: how far each is through its own near-miss window.
+  const closeness = (nm: { by: number; unit: 'cm' | 's' }) => nm.by / (nm.unit === 'cm' ? RULES.nearMissCm : RULES.nearMissS);
+  misses.sort((a, b) => closeness(a.nm) - closeness(b.nm) || levelRank(levelOfTier(b.nm.tier)) - levelRank(levelOfTier(a.nm.tier)));
+  return misses.slice(0, max).map(({ name, nm }) => {
+    const by = nm.unit === 'cm' ? fmtDist(nm.by) : `${nm.by.toFixed(1)} s`;
+    const level = levelOfTier(nm.tier);
+    return stamps && level ? `Missed the ${name} ${level} stamp by ${by}.` : `${name}: ${by} off ${nm.tier}.`;
+  });
 }

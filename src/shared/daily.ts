@@ -1,5 +1,5 @@
 import type { Grade, StopHistory } from './progress';
-import { levelOfTier, type Bonus, type Level, type Rank } from './rules';
+import { COMMUNITY, levelOfTier, type Bonus, type Level, type Rank } from './rules';
 import type { DailyRoute } from './route-gen';
 import { clampNotch } from './sim/notches';
 import { runLog, validateLog, type InputLog } from './sim/replay';
@@ -30,6 +30,8 @@ export type RailStats = {
   stops: number;
   /** Share of daily stops on time (within COMMUNITY.onTimeS); null before the first stop. */
   onTimePct: number | null;
+  /** Counted daily stops on time (onTimePct is this over stops, rounded). */
+  onTime: number;
   perfects: number;
   /** Today's goal and the bonus it unlocks for tomorrow. */
   goal: { target: number; perfects: number; met: boolean; bonus: Bonus };
@@ -203,4 +205,47 @@ export function fromDailyStop(d: DailyStop): StopScore {
     points: d.points,
     nearMiss: null,
   };
+}
+
+/** A counted daily stop is on time when it made the platform within COMMUNITY.onTimeS. */
+export function isOnTime(s: Pick<DailyStop, 'tier' | 'lateS'>): boolean {
+  return s.tier !== 'MISS' && Math.abs(s.lateS) <= COMMUNITY.onTimeS;
+}
+
+/** What your finished daily run did for the shared railway (which already includes it). */
+export type RailShare = {
+  stops: number;
+  onTime: number;
+  perfects: number;
+  /** Today's punctuality without your stops (null when yours were the first), and with them. */
+  beforePct: number | null;
+  afterPct: number | null;
+};
+
+export function railShare(rail: RailStats, yours: readonly (DailyStop | null)[]): RailShare {
+  const mine = yours.filter((s): s is DailyStop => s !== null);
+  const onTime = mine.filter(isOnTime).length;
+  const pct = (on: number, of: number) => (of > 0 ? Math.round((1000 * on) / of) / 10 : null);
+  const otherStops = rail.stops - mine.length;
+  return {
+    stops: mine.length,
+    onTime,
+    perfects: mine.filter((s) => s.tier === 'PERFECT').length,
+    beforePct: otherStops > 0 ? pct(rail.onTime - onTime, otherStops) : null,
+    afterPct: pct(rail.onTime, rail.stops),
+  };
+}
+
+/** Milliseconds until the next day's train: midnight UTC, when the new route goes up. */
+export function msToNextTrain(nowMs: number): number {
+  const DAY = 86_400_000;
+  return DAY - (((nowMs % DAY) + DAY) % DAY);
+}
+
+/** "7h 12m", "12m", "under 1m". */
+export function fmtWait(ms: number): string {
+  const m = Math.floor(ms / 60_000);
+  if (m < 1) return 'under 1m';
+  const h = Math.floor(m / 60);
+  return h > 0 ? `${h}h ${m % 60}m` : `${m}m`;
 }
