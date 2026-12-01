@@ -1156,6 +1156,8 @@ button {
   color: var(--paper-100);
   box-shadow: var(--shadow-hard-sm);
   border: 2px solid var(--paper-100);
+  /* Display only: never swallows a tap on the lever underneath. */
+  pointer-events: none;
 }
 .toast-on {
   animation: slam 0.2s ease-out;

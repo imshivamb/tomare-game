@@ -1,10 +1,10 @@
 import type { Grade, StopHistory } from './progress';
-import type { Bonus, Level, Rank } from './rules';
+import { levelOfTier, type Bonus, type Level, type Rank } from './rules';
 import type { DailyRoute } from './route-gen';
 import { clampNotch } from './sim/notches';
 import { runLog, validateLog, type InputLog } from './sim/replay';
 import { resolveStop } from './sim/route';
-import { scoreStop, type StopScore, type Tier } from './sim/score';
+import { SCORE, scoreStop, type StopScore, type Tier } from './sim/score';
 import type { Stop, StopDef } from './sim/stop';
 import type { StampBook } from './stamps';
 
@@ -173,4 +173,34 @@ export function replayStop(def: StopDef, log: InputLog): StopScore {
 
 export function toDailyStop(s: StopScore): DailyStop {
   return { tier: s.tier, offsetCm: s.offsetCm, lateS: s.lateS, points: s.points };
+}
+
+/**
+ * A counted stop back as a score, for resuming a daily run on another visit. The server keeps
+ * only tier, distance, time and points, so the rest is derived (fails from the tier and the side
+ * of the mark, comfort from the bonus) or left neutral (jerk, slip, near miss).
+ */
+export function fromDailyStop(d: DailyStop): StopScore {
+  const missed = d.tier === 'MISS';
+  const basePoints = SCORE.points[d.tier];
+  const comfortBonus = Math.max(0, d.points - basePoints);
+  return {
+    offsetCm: d.offsetCm,
+    lateS: d.lateS,
+    tier: d.tier,
+    level: levelOfTier(d.tier),
+    distanceTier: d.tier,
+    timeCapped: false,
+    fails: missed ? [d.offsetCm > 0 ? 'overrun' : 'short'] : [],
+    fell: false,
+    comfort: Math.round(comfortBonus / SCORE.comfortBonusPerPct),
+    kickKmhs: 0,
+    finalJerk: 0,
+    runJerk: 0,
+    slipS: 0,
+    basePoints,
+    comfortBonus,
+    points: d.points,
+    nearMiss: null,
+  };
 }

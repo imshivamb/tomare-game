@@ -10,6 +10,7 @@ import {
 } from '../shared/progress';
 import type { InputLog } from '../shared/sim/replay';
 import {
+  fromDailyStop,
   nextDailyIndex,
   resolveCached,
   stopKey,
@@ -50,6 +51,25 @@ export class RunState {
     this.index = 0;
     this.results = this.defs.map(() => null);
     this.attempts = this.defs.map(() => 0);
+  }
+
+  /**
+   * A daily run left part-way (app closed, another device): carry on at the next uncounted stop,
+   * with the counted stops' results in place so the multiplier and total match the server.
+   * Returns the stop it resumes at, or null when there is nothing to resume.
+   */
+  resume(): number | null {
+    const d = this.daily;
+    if (!d || d.departed || !d.username) return null;
+    const next = nextDailyIndex(d.stops);
+    if (next === null || next === 0 || next >= this.defs.length) return null;
+    this.index = next;
+    this.results = this.defs.map((_, i) => {
+      const s = i < next ? d.stops[i] : null;
+      return s ? fromDailyStop(s) : null;
+    });
+    this.countedThisRun = this.defs.map((_, i) => i < next);
+    return next;
   }
 
   /** Server bests are the truth; the local copy is a cache (and works offline). */

@@ -134,6 +134,7 @@ async function start(): Promise<void> {
   // Today's route: from the server, or generated locally (same seed) when offline.
   run.setRoute(run.daily?.route ?? generateRoute(new Date().toISOString().slice(0, 10)));
   if (run.daily) run.mergeBests(run.daily.bests);
+  const resumedAt = run.resume();
   hud.showDeparted(!!run.daily?.departed);
   // Drivers on shift now: today's post only (an old post is practice on a past day).
   if (run.daily && !run.daily.departed) joinShift((n) => hud.setOnShift(n));
@@ -147,6 +148,7 @@ async function start(): Promise<void> {
   if (run.daily?.introSeen) markHintSeen('intro');
   drive.introPending = fromSplash || !hintSeen('intro');
   if (takeLeaderboardRequest()) openLeaderboard();
+  if (resumedAt !== null) hud.toast(`RESUMING AT STOP ${resumedAt + 1}`);
   if (run.daily?.dev || new URLSearchParams(window.location.search).has('dev')) {
     hud.showDevTools(true, lightOverride().toUpperCase());
   }
