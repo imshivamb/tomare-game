@@ -12,3 +12,7 @@ SPEC.md
 ART.md
 HANDOFF.md
 tools/art/review/
+
+# e2e output
+tests/e2e/.results/
+playwright-report/

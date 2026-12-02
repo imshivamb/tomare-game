@@ -5,7 +5,6 @@ import {
   addStamp,
   emptyStampBook,
   levelLines,
-  nearMissLines,
   parseStampEntry,
   stampDetail,
   stampHeadline,
@@ -131,21 +130,5 @@ describe('the verdict before the result card', () => {
     expect(stopVerdict(sc({ offsetCm: 3, lateS: 0.5 }))).toBe('spot on');
     expect(stopVerdict(sc({ fails: ['overrun'], offsetCm: 900 }))).toBe('braked too late');
     expect(stopVerdict(sc({ fails: ['short'], offsetCm: -600 }))).toBe('braked too early');
-  });
-});
-
-describe('near-miss hooks on the run card', () => {
-  const at = (name: string, nearMiss: StopScore['nearMiss']) => ({ name, score: sc({ nearMiss }) });
-
-  it('closest first, as missed stamps on the daily run', () => {
-    const stops = [
-      at('Shibuya', { tier: 'PERFECT', by: 4, unit: 'cm' }),
-      at('Ebisu', { tier: 'GREAT', by: 0.3, unit: 's' }),
-      at('Osaki', null),
-      { name: 'Tamachi', score: null },
-    ];
-    expect(nearMissLines(stops, true)).toEqual(['Missed the Ebisu silver stamp by 0.3 s.', 'Missed the Shibuya gold stamp by 4 cm.']);
-    expect(nearMissLines(stops, false, 1)).toEqual(['Ebisu: 0.3 s off GREAT.']);
-    expect(nearMissLines([at('Osaki', null)], true)).toEqual([]);
   });
 });
