@@ -1683,3 +1683,24 @@ button {
   color: var(--ink-500);
   overflow-wrap: anywhere;
 }
+
+/* Stop result card: the tier stamp and its hint share a row; RETRY sits beside the primary. */
+.tier-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-4);
+}
+.tier-row .tier-hint {
+  flex: 1 1 160px;
+  margin-bottom: 0;
+}
+.buttons-row {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.buttons-row .btn-primary {
+  flex: 1;
+  min-height: 72px;
+}

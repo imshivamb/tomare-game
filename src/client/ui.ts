@@ -744,8 +744,10 @@ export class Hud {
           ? 'DAILY RUN: not saved (no connection). Retry to count it.'
           : MODE_BADGE[d.mode === 'daily' ? 'practice' : d.mode],
     );
-    el('div', `stamp tier-bg-${sc.tier.toLowerCase()}`, card, sc.tier);
-    const hint = el('div', 'tier-hint', card);
+    // The tier stamp with what it earned beside it (below it when the stamp is too wide).
+    const tierRow = el('div', 'tier-row', card);
+    el('div', `stamp tier-bg-${sc.tier.toLowerCase()}`, tierRow, sc.tier);
+    const hint = el('div', 'tier-hint', tierRow);
     a.tierHint.forEach((line, i) => el('div', i === 0 ? 'tier-earned' : 'tier-next', hint, line));
     if (d.counted !== true) el('div', 'card-small', card, ONLY_DAILY);
     if (d.wouldStamp) {
@@ -825,10 +827,10 @@ export class Hud {
       el('div', 'card-small', card, 'EASE THE NOTCHES DOWN JUST BEFORE YOU STOP: B5 → B3 → B1');
     }
 
-    // Secondary (small) above, the big primary at the very bottom for the thumb.
-    const minor = el('div', 'buttons-minor', card);
-    el('button', 'btn-small', minor, 'RETRY').addEventListener('click', () => this.h.onRetryStop());
-    const primary = el('button', 'btn btn-primary', card, a.isLast ? 'RUN RESULT' : 'NEXT STOP');
+    // One row at the very bottom: RETRY small on the left, the big primary under the right thumb.
+    const row = el('div', 'buttons-row', card);
+    el('button', 'btn-small', row, 'RETRY').addEventListener('click', () => this.h.onRetryStop());
+    const primary = el('button', 'btn btn-primary', row, a.isLast ? 'RUN RESULT' : 'NEXT STOP');
     primary.addEventListener('click', () => (a.isLast ? this.h.onShowRun() : this.h.onNext()));
     r.classList.remove('hidden');
     r.scrollTop = 0;
