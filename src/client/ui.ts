@@ -3,6 +3,7 @@ import type { Leaderboard, RailShare, RailStats, RankView, StreakView } from '..
 import type { Grade, RunComparison, StopComparison } from '../shared/progress';
 import { EXPRESS_KMH } from '../shared/route-gen';
 import type { RunTotal, StopScore, Tier } from '../shared/sim/score';
+import type { Station } from '../shared/stations';
 import type { Modifier, Stop } from '../shared/sim/stop';
 import { BONUS_NAME, LEVEL_NAME, RULES, type Level } from '../shared/rules';
 import { stampDetail, stampHeadline, type StampEntry } from '../shared/stamps';
@@ -224,6 +225,9 @@ export function railRows(parent: HTMLElement, r: RailStats): void {
       : `GOAL ${r.goal.perfects}/${r.goal.target} PERFECT → TOMORROW: ${BONUS_NAME[r.goal.bonus]}`,
   );
 }
+
+/** Run card squares: GOOD and GREAT need two letters to tell apart. */
+export const TIER_SHORT: Record<Tier, string> = { PERFECT: 'P', GREAT: 'GR', GOOD: 'GD', OK: 'OK', MISS: 'M' };
 
 /** Under the railway board: your finished run's part in today's numbers. */
 function railYouRows(parent: HTMLElement, y: RailShare): void {
@@ -576,6 +580,7 @@ export class Hud {
     atStake: number,
     mode: Mode,
     bonusStop = false,
+    neighbours: { back: Station; ahead: Station } | null = null,
   ): void {
     this.setStation(stop);
     const b = this.board;
@@ -594,6 +599,16 @@ export class Hud {
     }
     if (atStake > 1) el('div', 'board-stake', b, `×${atStake} AT STAKE`);
     el('div', mode === 'daily' ? 'mode-badge mode-daily' : 'mode-badge', b, MODE_BADGE[mode]);
+    b.classList.toggle('board-signed', !!neighbours);
+    if (neighbours) {
+      // The classic platform sign: the line band, the station behind on the left, ahead on the right.
+      const row = el('div', 'board-next', b);
+      for (const [side, st] of [['back', neighbours.back], ['ahead', neighbours.ahead]] as const) {
+        const cell = el('div', `board-next-${side}`, row);
+        el('div', '', cell, st.kanji);
+        el('div', 'board-next-en', cell, side === 'back' ? `\u2190 ${st.name}` : `${st.name} \u2192`);
+      }
+    }
     b.classList.remove('hidden');
   }
 
@@ -881,7 +896,7 @@ export class Hud {
     a.stops.forEach(({ stop, score }, i) => {
       const cell = el('div', 'square-cell', squares);
       const t = score ? score.tier : 'MISS';
-      const sq = el('div', `square tier-bg-${t.toLowerCase()}`, cell, t.charAt(0));
+      const sq = el('div', `square tier-bg-${t.toLowerCase()}`, cell, TIER_SHORT[t]);
       sq.style.animationDelay = `${i * 120}ms`;
       el('div', 'square-label', cell, stop.nameJa);
       el(

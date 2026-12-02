@@ -139,3 +139,24 @@ const BY_ID: ReadonlyMap<string, Station> = new Map(YAMANOTE.map((s) => [s.id, s
 export function station(id: string): Station | undefined {
   return BY_ID.get(id);
 }
+
+/**
+ * The neighbours on a station's name board for stop i of a route: the loop station behind you
+ * (left, where the train came from) and the one ahead (right). The direction of travel comes from
+ * the route's neighbouring stops; a one-stop route runs in loop order.
+ */
+export function boardNeighbours(ids: readonly string[], i: number): { back: Station; ahead: Station } | null {
+  const here = station(ids[i] ?? '');
+  if (!here) return null;
+  const n = YAMANOTE.length;
+  const step = (from: string | undefined, to: string | undefined): 1 | -1 | null => {
+    const a = station(from ?? '');
+    const b = station(to ?? '');
+    if (!a || !b || a === b) return null;
+    return (b.index - a.index + n) % n <= n / 2 ? 1 : -1;
+  };
+  const dir = step(ids[i - 1], ids[i]) ?? step(ids[i], ids[i + 1]) ?? 1;
+  const back = station(dir === 1 ? here.prev : here.next);
+  const ahead = station(dir === 1 ? here.next : here.prev);
+  return back && ahead ? { back, ahead } : null;
+}

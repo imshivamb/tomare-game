@@ -30,7 +30,7 @@ import { BOARD, layoutBoard } from '../station-board';
 import { markIntroSeenOnServer, submitStop } from '../daily';
 import { hintSeen, lightOverride, markHintSeen } from '../hints';
 import type { RunState } from '../run';
-import { station } from '../../shared/stations';
+import { boardNeighbours, station } from '../../shared/stations';
 import { fmtCm, fmtS, nearMissText, type Hud } from '../ui';
 import { Confetti, Crew, Rain, Sparks, Straps } from './fx';
 
@@ -347,6 +347,7 @@ export class Drive extends Scene {
       this.run.isLast ? mult : 1,
       this.mode,
       this.run.route?.bonusStop === this.run.index,
+      boardNeighbours(this.run.route?.stops.map((d) => d.id) ?? [this.stop.id], this.run.index),
     );
     this.phase = 'board';
     this.time.delayedCall(BOARD_MS, () => {
