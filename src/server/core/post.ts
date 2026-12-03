@@ -1,4 +1,5 @@
 import { reddit } from '@devvit/web/server';
+import type { DailyRoute } from '../../shared/route-gen';
 import { routeFor } from './community';
 import { claimPostSlot, getPostId, releasePostSlot, setPostId, type Store } from './daily';
 
@@ -20,9 +21,52 @@ export async function createDailyPost(
   try {
     const post = await reddit.submitCustomPost({ title: route.title });
     await setPostId(store, day, post.id);
+    try {
+      await scorecardThread(store, day, post.id, route);
+    } catch (e) {
+      console.error(`scorecard thread for ${day} not made yet (sharing makes it later): ${e}`);
+    }
     return { status: 'created', postId: post.id, title: route.title };
   } catch (e) {
     await releasePostSlot(store, day);
     throw e;
   }
+}
+
+const threadKey = (day: string) => `scorethread:${day}`;
+
+/** The pinned comment that opens the day's scorecards. */
+export function threadText(route: DailyRoute): string {
+  return (
+    `**Scorecards · Tomare! #${route.number}**\n\n` +
+    'Finish today\'s run and tap SHARE: your scorecard lands here as a reply. ' +
+    'Which stop got you, and how close did you get to the mark?'
+  );
+}
+
+/**
+ * The day's scorecard thread: one pinned comment from the app on the day's post; shared
+ * scorecards are replies to it (Devvit Rules: scores go under one app comment, not top level).
+ * Made with the post, or by the first share if that failed. One per day, whoever gets there first.
+ */
+export async function scorecardThread(store: Store, day: string, postId: string, route: DailyRoute): Promise<`t1_${string}`> {
+  const known = await store.get(threadKey(day));
+  if (known?.startsWith('t1_')) return known as `t1_${string}`;
+  const c = await reddit.submitComment({ id: postId as `t3_${string}`, text: threadText(route), runAs: 'APP' });
+  try {
+    await c.distinguish(true); // pinned to the top of the comments
+  } catch (e) {
+    console.error(`scorecard thread not pinned: ${e}`);
+  }
+  await store.set(threadKey(day), c.id, { nx: true });
+  const won = await store.get(threadKey(day));
+  if (won !== c.id) {
+    // Someone else made it at the same moment: keep theirs.
+    try {
+      await c.delete();
+    } catch (e) {
+      console.error(`spare scorecard thread not deleted: ${e}`);
+    }
+  }
+  return (won ?? c.id) as `t1_${string}`;
 }

@@ -78,7 +78,7 @@ async function start(): Promise<void> {
       void shareToComments().then((r) => {
         if (r?.status === 'posted' || r?.status === 'already') {
           if (run.daily) run.daily.shared = true;
-          hud.toast(r.status === 'posted' ? 'SHARED TO TODAY’S COMMENTS' : 'ALREADY SHARED TODAY');
+          hud.toast(r.status === 'posted' ? 'SHARED TO SCORECARDS' : 'ALREADY SHARED TODAY');
         } else copyCard();
       });
     },

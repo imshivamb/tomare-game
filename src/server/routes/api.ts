@@ -43,6 +43,7 @@ import {
   utcDay,
 } from '../core/daily';
 import { heartbeat, leaveShift, shiftChannel, shiftCount, type ShiftCount } from '../core/presence';
+import { scorecardThread } from '../core/post';
 import { store } from '../store';
 
 type ErrorResponse = { status: 'error'; message: string };
@@ -175,7 +176,15 @@ api.post('/share', async (c) => {
   if (!postId || !postId.startsWith('t3_')) return c.json<ShareResponse>({ status: 'failed', as: null });
   if (!(await claimShare(store, day, userId))) return c.json<ShareResponse>({ status: 'already', as: null });
   const total = dailyTotal(stops);
-  const id = postId as `t3_${string}`;
+  // Scorecards are replies to the day's pinned app comment, never top-level comments.
+  let id: `t1_${string}`;
+  try {
+    id = await scorecardThread(store, day, postId, route);
+  } catch (e) {
+    console.error(`scorecard thread failed: ${e}`);
+    await releaseShare(store, day, userId);
+    return c.json<ShareResponse>({ status: 'failed', as: null });
+  }
   const link = async (url: string) => {
     try {
       await recordShareLink(store, day, username, url);

@@ -35,7 +35,7 @@ export function submitStop(index: number, log: InputLog, day?: string): Promise<
   });
 }
 
-/** Post the finished run's scorecard as a comment on today's post. */
+/** Post the finished run's scorecard as a reply to today's pinned scorecards comment. */
 export function shareToComments(): Promise<ShareResponse | null> {
   return call<ShareResponse>('/api/share', { method: 'POST' });
 }
