@@ -20,7 +20,7 @@ import {
 import { dailyTotal, getLeaderboard, getPostId, loadDailyStops, loadStamps, setPostId, submitStop } from './daily';
 import { fakeStore } from './fake-store.test-helper';
 
-const DAY = '2026-11-22';
+const DAY = '2026-11-24'; // #16, a Tuesday: a five-stop weekday route
 const route = generateRoute(DAY);
 const ideal = (i: number): InputLog => {
   const d = route.stops[i];
@@ -87,7 +87,7 @@ describe('the shared railway', () => {
     expect(r).toMatchObject({ drivers: 1, stops: 6, perfects: 5, today: null });
     expect(r.onTimePct).toBe(83); // 5 of 6
     // one driver: the goal is the minimum, 5 PERFECT, met by ace's run
-    expect(r.goal).toEqual({ target: COMMUNITY.goalMinPerfects, perfects: 5, met: true, bonus: bonusFor(15) });
+    expect(r.goal).toEqual({ target: COMMUNITY.goalMinPerfects, perfects: 5, met: true, bonus: bonusFor(17) });
   });
 
   it('the goal is max(5, 30% of drivers) PERFECT stops, rounded up', () => {
@@ -116,7 +116,7 @@ describe('the shared railway', () => {
     expect((await railStats(store, DAY)).goal.met).toBe(true);
     const tomorrow = addDays(DAY, 1);
     const t = await routeFor(store, tomorrow);
-    expect(t.bonus).toBe(bonusFor(15));
+    expect(t.bonus).toBe(bonusFor(17));
     expect((await railStats(store, tomorrow)).today).toBe(t.bonus);
     expect(await routeFor(store, DAY)).toEqual(route); // today is untouched
   });
@@ -211,7 +211,7 @@ describe('a bonus stop day', () => {
     expect(runGrade(17700, 5)).toBe('S');
     expect(runGrade(17700, 6)).toBe('A');
     const stops = await loadDailyStops(store, DAY, 't2_ace', 6);
-    expect(shareText(bonusRoute, stops, dailyTotal(stops), 'ace')).toMatch(/^u\/ace drove Tomare! #14\n\n🟩{6} [\d,]+ pts · S$/u);
+    expect(shareText(bonusRoute, stops, dailyTotal(stops), 'ace')).toMatch(/^u\/ace drove Tomare! #16\n\n🟩{6} [\d,]+ pts · S$/u);
   }, 30000);
 });
 
@@ -282,7 +282,7 @@ describe('share and the shift report', () => {
     await fullRun(store, 'ace');
     const stops = await loadDailyStops(store, DAY, 't2_ace', 5);
     const text = shareText(route, stops, 17700, 'ace');
-    expect(text).toBe('u/ace drove Tomare! #14\n\n🟩🟩🟩🟩🟩 17,700 pts · S');
+    expect(text).toBe('u/ace drove Tomare! #16\n\n🟩🟩🟩🟩🟩 17,700 pts · S');
     for (const s of route.stops) expect(text).not.toContain(s.name);
   });
 
@@ -291,7 +291,7 @@ describe('share and the shift report', () => {
     await fullRun(store, 'ace');
     await submitStop(store, { ...as('bob'), index: 0, log: [] }); // never brakes: overruns
     const text = await shiftReport(store, DAY, route, { username: 'ace', total: 17700 });
-    expect(text).toContain('**Shift report · Tomare! #14');
+    expect(text).toContain('**Shift report · Tomare! #16');
     expect(text).toContain('1 driver · 6 stops · on time 83% · 5 PERFECT');
     expect(text).toContain('Best driver: u/ace, 17,700 pts (S)');
     expect(text).toContain('Most golds: u/ace, 5 of 5');

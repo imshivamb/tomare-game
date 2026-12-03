@@ -27,7 +27,7 @@ import {
 import { routeFor } from './community';
 import { fakeStore } from './fake-store.test-helper';
 
-const DAY = '2026-11-22';
+const DAY = '2026-11-23'; // a Monday: a five-stop weekday route
 const user = { day: DAY, userId: 't2_test', username: 'tester' };
 const route = generateRoute(DAY);
 const ideal = (i: number) => {

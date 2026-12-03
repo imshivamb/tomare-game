@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dayNumber, dayOrdinal, dayFromOrdinal, generateRoute, ROUTE_LENGTH, stretch } from './route-gen';
+import {
+  addDays,
+  dayNumber,
+  dayOrdinal,
+  dayFromOrdinal,
+  generateRoute,
+  ROUTE_LENGTH,
+  stretch,
+  SUNDAY_LENGTH,
+  weekday,
+} from './route-gen';
 import { ICONIC, ROUTE_OVERRIDES } from './route-overrides';
 import { idealDrive } from './sim/ideal';
 import { resolveStop } from './sim/route';
@@ -28,22 +38,31 @@ describe('daily route generation', () => {
     expect(ids.size).toBeGreaterThan(5);
   });
 
-  it('is 5 consecutive stations in loop order, wrapping round the loop', () => {
+  it('follows the day of the week: 5 stations in loop order, Saturday every other one, Sunday 6', () => {
     for (let i = 0; i < 60; i++) {
       const r = generateRoute(addDays('2026-11-22', i));
       if (r.featured) continue;
-      expect(r.stops).toHaveLength(ROUTE_LENGTH);
+      const wd = weekday(r.day);
+      expect(r.service).toBe(wd === 6 ? 'Saturday rapid' : wd === 0 ? 'Sunday service' : 'Weekday');
+      expect(r.stops).toHaveLength(wd === 0 ? SUNDAY_LENGTH : ROUTE_LENGTH);
       r.stops.forEach((s, k) => {
-        const prev = r.stops[k - 1];
-        if (prev) expect(station(prev.id)?.next).toBe(s.id);
+        const prev = station(r.stops[k - 1]?.id ?? '');
+        if (prev) expect(wd === 6 ? station(prev.next)?.next : prev.next).toBe(s.id);
         expect(station(s.id)?.kanji).toBe(s.nameJa);
       });
+      if (wd === 6) expect(r.condition).toBe('Express');
+      if (wd === 0) expect(r.stops.every((s) => s.modifier !== 'rush' && s.entrySpeedKmh < 52)).toBe(true);
     }
+    expect(weekday('2026-12-19')).toBe(6);
+    expect(weekday('2026-12-20')).toBe(0);
   });
 
   it('titles the day: number, first → last, condition', () => {
     const r = generateRoute('2026-11-22');
-    expect(r.title).toBe(`Tomare! #14 · ${r.stops[0]?.name} → ${r.stops[4]?.name} · ${r.condition}`);
+    // 2026-11-22 is a Sunday.
+    expect(r.title).toBe(`Tomare! #14 · ${r.stops[0]?.name} → ${r.stops[5]?.name} · Sunday · ${r.condition}`);
+    const sat = generateRoute('2026-11-21');
+    expect(sat.title).toBe(`Tomare! #13 · ${sat.stops[0]?.name} → ${sat.stops[4]?.name} · Saturday rapid`);
     expect(['Clear', 'Rain', 'Rush hour', 'Express']).toContain(r.condition);
     expect(r.condition === 'Rain').toBe(r.stops.some((s) => s.modifier === 'wet'));
   });

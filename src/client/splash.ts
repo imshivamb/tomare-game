@@ -30,8 +30,20 @@ function showRoute(r: DailyRoute): void {
   const first = r.stops[0];
   const last = r.stops[r.stops.length - 1];
   text('route', first && last ? `${first.name.toUpperCase()} → ${last.name.toUpperCase()}` : 'YAMANOTE');
-  text('stations', r.stops.map((s) => s.nameJa).join(' · '));
-  text('condition', `${r.condition.toUpperCase()} · ${r.stops.length} STOPS`);
+  // Each name in one piece; lines break only at the separators (6 names wrap on a narrow phone).
+  const st = $('stations');
+  if (st) {
+    st.replaceChildren();
+    r.stops.forEach((s, i) => {
+      const span = document.createElement('span');
+      span.textContent = i < r.stops.length - 1 ? `${s.nameJa} ·` : s.nameJa;
+      st.append(span, i < r.stops.length - 1 ? ' ' : '');
+    });
+  }
+  // Saturday's rapid is always express, so its name replaces the condition; Sunday adds its name.
+  const what =
+    r.service === 'Saturday rapid' ? 'SATURDAY RAPID' : r.service === 'Sunday service' ? `SUNDAY · ${r.condition}` : r.condition;
+  text('condition', `${what.toUpperCase()} · ${r.stops.length} STOPS`);
 }
 
 /** "7h 12m" until the next UTC day. */

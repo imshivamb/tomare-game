@@ -82,6 +82,9 @@ body {
 #stations {
   white-space: normal;
 }
+#stations span {
+  white-space: nowrap;
+}
 
 .led-split {
   display: flex;

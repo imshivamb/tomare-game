@@ -1,7 +1,7 @@
 import type { Bonus } from './rules';
 import { ROUTE_OVERRIDES, type RouteOverride } from './route-overrides';
 import type { StopDef } from './sim/stop';
-import { station, YAMANOTE, type Station } from './stations';
+import { boardNeighbours, station, YAMANOTE, type Station } from './stations';
 
 /**
  * The daily route: a 5-station stretch of the Yamanote loop, in loop order, the same for everyone,
@@ -11,6 +11,16 @@ import { station, YAMANOTE, type Station } from './stations';
  */
 
 export const ROUTE_LENGTH = 5;
+/** Sunday service is one stop longer. */
+export const SUNDAY_LENGTH = 6;
+
+/**
+ * The day of the week sets the service on generated days (key days keep their hand-picked route):
+ * weekdays lean towards rush hour, Saturday runs a rapid that stops at every other station with
+ * express entries, Sunday is a quiet, longer run: no rush, no express.
+ */
+export type Service = 'Weekday' | 'Saturday rapid' | 'Sunday service';
+
 /** Day #1. */
 export const EPOCH_DAY = '2026-11-09';
 
@@ -30,6 +40,8 @@ export type DailyRoute = {
   lighting?: 'night';
   /** Set when the day is a hand-picked stretch. */
   featured?: boolean;
+  /** The day-of-week service of a generated day (absent on key days and on routes stored before it). */
+  service?: Service;
   /** Unlocked by yesterday's community goal: a night run, or one bonus stop at the end. */
   bonus?: Bonus;
   /** The index of the bonus stop. */
@@ -69,6 +81,16 @@ export function addDays(day: string, n: number): string {
   return dayFromOrdinal(dayOrdinal(day) + n);
 }
 
+/** 0 = Sunday … 6 = Saturday (1970-01-01 was a Thursday). */
+export function weekday(day: string): number {
+  return (((dayOrdinal(day) + 4) % 7) + 7) % 7;
+}
+
+export function serviceFor(day: string): Service {
+  const d = weekday(day);
+  return d === 6 ? 'Saturday rapid' : d === 0 ? 'Sunday service' : 'Weekday';
+}
+
 export function dayNumber(day: string): number {
   return dayOrdinal(day) - dayOrdinal(EPOCH_DAY) + 1;
 }
@@ -87,21 +109,23 @@ function rng(seed: string): () => number {
   };
 }
 
-/** Busy stations (more salarymen waiting) roll rush hour more often. */
-function rushChance(st: Station): number {
+/** Busy stations (more salarymen waiting) roll rush hour more often, and more so on weekdays. */
+function rushChance(st: Station, weekdayRush = false): number {
   const suits = st.crowd.filter((c) => c === 'salaryman').length;
-  return 0.15 + 0.08 * suits; // 0.15 … 0.71
+  return 0.15 + 0.08 * suits + (weekdayRush ? 0.1 : 0); // 0.15 … 0.71, +0.1 on a weekday
 }
 
 export const EXPRESS_KMH = 52;
 
 type Rand = () => number;
 
-function rollStop(st: Station, r: Rand, o: { wet: boolean; rush: boolean | null; express: boolean | null }): StopDef {
+type RollOpts = { wet: boolean; rush: boolean | null; express: boolean | null; weekdayRush?: boolean };
+
+function rollStop(st: Station, r: Rand, o: RollOpts): StopDef {
   const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
   // The order of r() calls is the generator's contract: changing it changes every day's route.
   const wet = o.wet;
-  const rush = !wet && (o.rush ?? r() < rushChance(st));
+  const rush = !wet && (o.rush ?? r() < rushChance(st, o.weekdayRush));
   const g = r();
   const gradientPermil = g < 0.25 ? -int(5, 9) : g < 0.45 ? int(2, 5) : 0;
   const expressRoll = r() < 0.2;
@@ -128,11 +152,14 @@ function conditionOf(stops: StopDef[]): DayCondition {
   return 'Clear';
 }
 
-function titled(day: string, salt: number, stops: StopDef[], condition: DayCondition): DailyRoute {
+function titled(day: string, salt: number, stops: StopDef[], condition: DayCondition, service?: Service): DailyRoute {
   const number = dayNumber(day);
   const first = stops[0]?.name ?? '';
   const last = stops[stops.length - 1]?.name ?? '';
-  return { day, number, salt, stops, condition, title: `Tomare! #${number} · ${first} → ${last} · ${condition}` };
+  // Saturday's rapid is always an express day, so its name says it all; Sunday adds its name.
+  const tail = service === 'Saturday rapid' ? service : service === 'Sunday service' ? `Sunday · ${condition}` : condition;
+  const route: DailyRoute = { day, number, salt, stops, condition, title: `Tomare! #${number} · ${first} → ${last} · ${tail}` };
+  return service ? { ...route, service } : route;
 }
 
 /**
@@ -187,13 +214,21 @@ export function generateRoute(day: string, salt = 0): DailyRoute {
   const r = rng(`tomare:${day}:${salt}`);
   const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
   const n = YAMANOTE.length;
+  const service = serviceFor(day);
   const start = int(0, n - 1);
   const rainy = r() < 0.3;
-  const stations = Array.from({ length: ROUTE_LENGTH }, (_, i) => YAMANOTE[(start + i) % n]).filter(
+  const length = service === 'Sunday service' ? SUNDAY_LENGTH : ROUTE_LENGTH;
+  // The rapid passes one station between stops.
+  const gap = service === 'Saturday rapid' ? 2 : 1;
+  const stations = Array.from({ length }, (_, i) => YAMANOTE[(start + i * gap) % n]).filter(
     (s): s is Station => s !== undefined,
   );
-  const stops = stations.map((st) => rollStop(st, r, { wet: rainy && r() < 0.6, rush: null, express: null }));
-  return titled(day, salt, stops, conditionOf(stops));
+  const stops = stations.map((st, i) => {
+    if (service === 'Saturday rapid') return rollStop(st, r, { wet: false, rush: false, express: i % 2 === 0 });
+    if (service === 'Sunday service') return rollStop(st, r, { wet: rainy && r() < 0.6, rush: false, express: false });
+    return rollStop(st, r, { wet: rainy && r() < 0.6, rush: null, express: null, weekdayRush: true });
+  });
+  return titled(day, salt, stops, conditionOf(stops), service);
 }
 
 /**
@@ -206,13 +241,13 @@ export function withBonus(route: DailyRoute, unlocked: Bonus): DailyRoute {
   const bonus: Bonus = unlocked === 'night' && route.lighting === 'night' ? 'extra' : unlocked;
   if (bonus === 'night') return { ...route, bonus, lighting: 'night', title: `${route.title} · Night run` };
   const n = route.stops.length;
-  const last = station(route.stops[n - 1]?.id ?? '');
-  if (!last) return route;
-  const before = route.stops[n - 2]?.id;
-  const st = station(before === last.prev ? last.next : last.prev);
+  const st = boardNeighbours(
+    route.stops.map((s) => s.id),
+    n - 1,
+  )?.ahead;
   if (!st) return route;
   const stop = rollStop(st, rng(`tomare:${route.day}:${route.salt}:bonus`), { wet: false, rush: null, express: null });
   const stops = [...route.stops, stop];
-  const t = titled(route.day, route.salt, stops, route.condition);
+  const t = titled(route.day, route.salt, stops, route.condition, route.service);
   return { ...route, stops, bonus, bonusStop: n, title: `${t.title} · Bonus stop` };
 }

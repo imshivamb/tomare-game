@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { resolveCached, stopKey, type DailyState } from '../../src/shared/daily';
+import { resolveCached, stopKey, type DailyState, type SplashState } from '../../src/shared/daily';
 import type { InputLog } from '../../src/shared/sim/replay';
 import { loadRank, loadRivals, railStats, routeFor } from '../../src/server/core/community';
 import { loadBests, loadDailyStops, loadStamps, loadStreak, streakView, submitStop } from '../../src/server/core/daily';
@@ -7,6 +7,7 @@ import { fakeStore } from '../../src/server/core/fake-store.test-helper';
 
 /** Dec 1, 2026: a key day, Shibuya → Harajuku → Yoyogi → Shinjuku (4 stops). */
 export const DAY = '2026-12-01';
+const DEFAULT_DAY = DAY;
 export const ME = { userId: 't2_me', username: 'tester' };
 
 /** The ideal drive at stop i, braking `shift` ticks late (+) or early (−). */
@@ -22,7 +23,9 @@ function drive(route: DailyState['route'], i: number, shift: number): InputLog {
 export async function dailyState(o: {
   mine: number[];
   others?: { userId: string; username: string; shifts: number[] }[];
+  day?: string;
 }): Promise<DailyState> {
+  const DAY = o.day ?? DEFAULT_DAY;
   const store = fakeStore();
   const route = await routeFor(store, DAY);
   for (const p of o.others ?? []) {
@@ -68,6 +71,29 @@ export async function openGame(page: Page, daily: DailyState, query = 'test'): P
       : r.fulfill({ status: 404, body: '' }),
   );
   await page.goto(`/game.html?${query}`);
+}
+
+/** The splash (inline post) with GET /api/splash answered for a fresh `day`: no runs yet. */
+export async function openSplash(page: Page, day: string): Promise<void> {
+  const store = fakeStore();
+  const splash: SplashState = {
+    day,
+    route: await routeFor(store, day),
+    streak: streakView(await loadStreak(store, ME.userId), day),
+    topScore: null,
+    you: null,
+    nextDayAtMs: Date.now() + 3_600_000,
+    rail: await railStats(store, day),
+    rank: null,
+    departed: null,
+    shift: null,
+  };
+  await page.route('**/api/**', (r) =>
+    r.request().url().endsWith('/api/splash')
+      ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(splash) })
+      : r.fulfill({ status: 404, body: '' }),
+  );
+  await page.goto('/splash.html');
 }
 
 export const phase = (page: Page) => page.evaluate(() => document.body.dataset.phase ?? '');
