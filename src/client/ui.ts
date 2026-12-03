@@ -745,8 +745,9 @@ export class Hud {
           ? 'DAILY RUN: not saved (no connection). Retry to count it.'
           : MODE_BADGE[d.mode === 'daily' ? 'practice' : d.mode],
     );
-    // The tier stamp with what it earned beside it (below it when the stamp is too wide).
-    const tierRow = el('div', 'tier-row', card);
+    // The tier stamp with what it earned beside it (below it when the stamp is too wide). An eki
+    // stamp lands in the top-right corner, so on a stamp stop the words go below the tier instead.
+    const tierRow = el('div', d.stamp ? 'tier-row tier-row-stacked' : 'tier-row', card);
     el('div', `stamp tier-bg-${sc.tier.toLowerCase()}`, tierRow, sc.tier);
     const hint = el('div', 'tier-hint', tierRow);
     a.tierHint.forEach((line, i) => el('div', i === 0 ? 'tier-earned' : 'tier-next', hint, line));

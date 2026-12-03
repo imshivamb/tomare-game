@@ -25,3 +25,23 @@ test('stop result card: the hint sits beside a narrow stamp, RETRY beside the pr
   }
   await page.screenshot({ path: info.outputPath('stop-card.png') });
 });
+
+/** The first counted stop, driven ideally: PERFECT and a new gold stamp in the card's corner. */
+test('stop result card: on a stamp stop the hint goes under the tier, clear of the stamp', async ({ page }, info) => {
+  await openGame(page, await dailyState({ mine: [] }), 'autopilot', true);
+  await page.waitForFunction(() => document.body.dataset.phase === 'result', null, { timeout: 60_000 });
+  const card = page.locator('.result .card');
+  const eki = card.locator('.eki');
+  await expect(eki).toBeVisible({ timeout: 5000 });
+  await page.waitForTimeout(1500); // the slam-in animations
+  const s = await card.locator('.tier-row .stamp').boundingBox();
+  const h = await card.locator('.tier-row .tier-hint').boundingBox();
+  const e = await eki.boundingBox();
+  expect(s && h && e).toBeTruthy();
+  if (s && h && e) {
+    expect(h.y).toBeGreaterThanOrEqual(s.y + s.height - 1);
+    const overlaps = h.x < e.x + e.width && e.x < h.x + h.width && h.y < e.y + e.height && e.y < h.y + h.height;
+    expect(overlaps).toBe(false);
+  }
+  await page.screenshot({ path: info.outputPath('stamp-card.png') });
+});

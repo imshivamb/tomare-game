@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test';
-import { resolveCached, stopKey, type DailyState, type SplashState } from '../../src/shared/daily';
+import { parseLog, resolveCached, stopKey, type DailyState, type SplashState } from '../../src/shared/daily';
 import type { InputLog } from '../../src/shared/sim/replay';
 import { loadRank, loadRivals, railStats, routeFor } from '../../src/server/core/community';
 import { loadBests, loadDailyStops, loadStamps, loadStreak, streakView, submitStop } from '../../src/server/core/daily';
+
 import { fakeStore } from '../../src/server/core/fake-store.test-helper';
 
 /** Dec 1, 2026: a key day, Shibuya → Harajuku → Yoyogi → Shinjuku (4 stops). */
@@ -61,15 +62,26 @@ export function withStations(d: DailyState, stations: { id: string; name: string
  * Opens the game with GET /api/daily answered by `daily` and every other /api call failing (the
  * game treats that as offline for that call). First-run hints are marked seen.
  */
-export async function openGame(page: Page, daily: DailyState, query = 'test'): Promise<void> {
+export async function openGame(page: Page, daily: DailyState, query = 'test', live = false): Promise<void> {
   await page.addInitScript(() =>
     localStorage.setItem('tomare.hints.v1', JSON.stringify({ intro: true, lever: true, mark: true })),
   );
-  await page.route('**/api/**', (r) =>
-    r.request().url().endsWith('/api/daily')
-      ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(daily) })
-      : r.fulfill({ status: 404, body: '' }),
-  );
+  // `live`: POST /api/daily/stop is answered by the real server code too (counted stops, stamps).
+  const store = fakeStore();
+  await page.route('**/api/**', async (r) => {
+    const url = r.request().url();
+    if (url.endsWith('/api/daily')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(daily) });
+    if (live && url.endsWith('/api/daily/stop')) {
+      const b = r.request().postDataJSON() as { index: number; log: unknown };
+      await store.set(`route:${daily.day}`, JSON.stringify(daily.route));
+      const log = parseLog(b.log);
+      const res = log && (await submitStop(store, { day: daily.day, ...ME, index: b.index, log }));
+      return res
+        ? r.fulfill({ contentType: 'application/json', body: JSON.stringify(res) })
+        : r.fulfill({ status: 400, body: '' });
+    }
+    return r.fulfill({ status: 404, body: '' });
+  });
   await page.goto(`/game.html?${query}`);
 }
 

@@ -1703,6 +1703,13 @@ button {
   flex: 1 1 160px;
   margin-bottom: 0;
 }
+/* A stamp stop: the eki stamp takes the top-right corner, so the words sit under the tier. */
+.tier-row-stacked {
+  display: block;
+}
+.tier-row-stacked .tier-hint {
+  margin-bottom: var(--space-1);
+}
 .buttons-row {
   display: flex;
   gap: var(--space-2);
