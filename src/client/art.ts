@@ -103,6 +103,11 @@ export const FX = {
   /** Other players' ghosts (today's best drives). */
   rivalGhost: color('lamp-300'),
   rain: color('steel-100'),
+  /** The caution signal: post, head, the lit yellow lamp and the dark one. */
+  signalPost: color('steel-500'),
+  signalHead: color('ink-900'),
+  signalLit: color('led-amber'),
+  signalOff: color('ink-700'),
   confetti: [
     color('result-gold'),
     color('yamanote-300'),

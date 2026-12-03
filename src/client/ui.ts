@@ -593,6 +593,7 @@ export class Hud {
     el('span', `mod-icon mod-${mod.id}`, m, mod.icon);
     el('span', 'mod-label', m, mod.label);
     if (stop.entrySpeedKmh >= EXPRESS_KMH) el('div', 'board-grade', b, `EXPRESS ENTRY ${stop.entrySpeedKmh} km/h`);
+    if (stop.caution) el('div', 'board-grade board-caution', b, `CAUTION SIGNAL · SLOW ENTRY ${stop.entrySpeedKmh} km/h`);
     if (stop.conditions.gradientPermil !== 0) {
       const g = stop.conditions.gradientPermil;
       el('div', 'board-grade', b, g < 0 ? `DOWNHILL ${-g}‰` : `UPHILL ${g}‰`);

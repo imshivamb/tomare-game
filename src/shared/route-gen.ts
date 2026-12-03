@@ -1,6 +1,6 @@
 import type { Bonus } from './rules';
 import { ROUTE_OVERRIDES, type RouteOverride } from './route-overrides';
-import type { StopDef } from './sim/stop';
+import { CAUTION_KMH, type StopDef } from './sim/stop';
 import { boardNeighbours, station, YAMANOTE, type Station } from './stations';
 
 /**
@@ -228,7 +228,22 @@ export function generateRoute(day: string, salt = 0): DailyRoute {
     if (service === 'Sunday service') return rollStop(st, r, { wet: rainy && r() < 0.6, rush: false, express: false });
     return rollStop(st, r, { wet: rainy && r() < 0.6, rush: null, express: null, weekdayRush: true });
   });
-  return titled(day, salt, stops, conditionOf(stops), service);
+  return titled(day, salt, withCaution(day, salt, stops), conditionOf(stops), service);
+}
+
+/** How often a generated day has a caution signal before one of its stops. */
+export const CAUTION_CHANCE = 0.35;
+
+/**
+ * Some days, a yellow signal slows the train before one non-express stop: it comes in at the
+ * slowest normal entry speed. Its own seed, so the rest of the day's route is unchanged.
+ */
+function withCaution(day: string, salt: number, stops: StopDef[]): StopDef[] {
+  const r = rng(`tomare:${day}:${salt}:caution`);
+  if (r() >= CAUTION_CHANCE) return stops;
+  const slow = stops.flatMap((s, i) => (s.entrySpeedKmh < EXPRESS_KMH ? [i] : []));
+  const k = slow[Math.floor(r() * slow.length)];
+  return stops.map((s, i) => (i === k ? { ...s, caution: true, entrySpeedKmh: CAUTION_KMH } : s));
 }
 
 /**

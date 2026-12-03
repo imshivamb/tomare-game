@@ -65,6 +65,8 @@ const GUIDE = {
   everyTicks: 6,
 };
 const BOARD_MS = 1000;
+/** The caution signal stands this far ahead of the judged door's start, m: in view from the first frame on a 360 px phone. */
+const CAUTION_SIGNAL_M = 16;
 /** Test hook: `?autopilot` drives the ideal log through the normal lever path. */
 const PARAMS = new URLSearchParams(window.location.search);
 const AUTOPILOT = PARAMS.has('autopilot');
@@ -499,6 +501,8 @@ export class Drive extends Scene {
       this.poles.push(pole);
     }
 
+    if (st.caution) this.cautionSignal(Math.round(this.mToX(CAUTION_SIGNAL_M)));
+
     this.train = this.makeTrain(1, L.trainY, 2);
     const cars = this.train.list.filter(
       (o): o is Phaser.GameObjects.Image => o instanceof Phaser.GameObjects.Image,
@@ -506,6 +510,19 @@ export class Drive extends Scene {
     this.straps = new Straps(this, cars, this.train);
     // The judged door gets a small pointer in the mark's orange.
     this.train.add(this.add.image(0, -1, SPRITES.doorMarker.key).setOrigin(0.5, 1));
+  }
+
+  /** A trackside signal showing one yellow lamp (caution), behind the train, in sight at the start. */
+  private cautionSignal(x: number): void {
+    const L = LAYOUT;
+    const g = this.add.graphics().setDepth(1.65); // over the canopy (1.6), under the train (2)
+    const headY = L.trackbedY - 64;
+    g.fillStyle(FX.signalPost).fillRect(x - 1, headY + 20, 3, L.trackbedY - headY - 20);
+    g.fillStyle(FX.signalHead).fillRect(x - 5, headY, 11, 21);
+    // A soft glow round the lit lamp so it reads at a glance.
+    g.fillStyle(FX.signalLit, 0.25).fillRect(x - 4, headY + 1, 9, 9);
+    g.fillStyle(FX.signalLit).fillRect(x - 2, headY + 3, 5, 5);
+    g.fillStyle(FX.signalOff).fillRect(x - 2, headY + 12, 5, 5);
   }
 
   /** The station's name board as one canvas texture: frame, paper and band in palette colours, and

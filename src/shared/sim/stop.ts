@@ -48,7 +48,15 @@ export type StopDef = {
   platformLengthM: number;
   /** How far past the mark the judged door may go before it's an overrun, m. Varies the mark position. */
   overrunLimitM: number;
+  /**
+   * A yellow caution signal before this stop: the train comes in at the slow end of the normal
+   * entry speeds (CAUTION_KMH). Scenery and the board only; the sim reads entrySpeedKmh as always.
+   */
+  caution?: boolean;
 };
+
+/** Entry speed behind a caution signal: the slowest normal entry, so the stop drives like any other. */
+export const CAUTION_KMH = 36;
 
 /** A stop ready to drive: positions resolved (door starts at 0) and the timetable fixed by the ideal drive. */
 export type Stop = StopDef & {

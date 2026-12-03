@@ -526,6 +526,14 @@ button {
 .board-grade {
   color: var(--ink-500);
 }
+/* The caution signal: amber on a dark LED strip, like the signal's lamp. */
+.board-caution {
+  display: inline-block;
+  margin: var(--space-1) 0;
+  padding: 0 var(--space-2);
+  background: var(--hud-900);
+  color: var(--led-amber);
+}
 .board-ja {
   font-size: var(--fs-48);
   line-height: 52px;
