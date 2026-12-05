@@ -79,6 +79,7 @@ export async function openGame(
   await page.route('**/api/**', async (r) => {
     const url = r.request().url();
     if (url.endsWith('/api/daily')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(daily) });
+    if (live && url.endsWith('/api/join')) return r.fulfill({ contentType: 'application/json', body: '{"joined":true}' });
     // Devvit Journeys: record each call and answer like Reddit does for an unpublished build.
     const j = /\/api\/telemetry\/journey\/([\w-]+)$/.exec(url);
     if (j && journeyCalls) {

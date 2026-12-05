@@ -1,5 +1,5 @@
 import { reddit } from '@devvit/web/server';
-import type { DailyRoute } from '../../shared/route-gen';
+import { addDays, type DailyRoute } from '../../shared/route-gen';
 import { routeFor } from './community';
 import { claimPostSlot, getPostId, releasePostSlot, setPostId, type Store } from './daily';
 
@@ -13,7 +13,10 @@ export async function createDailyPost(
 ): Promise<{ status: 'created' | 'exists' | 'busy'; postId: string | null; title: string }> {
   const route = await routeFor(store, day);
   const existing = await getPostId(store, day);
-  if (existing) return { status: 'exists', postId: existing, title: route.title };
+  if (existing) {
+    await pinDay(store, day, existing);
+    return { status: 'exists', postId: existing, title: route.title };
+  }
   const token = `${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
   if (!(await claimPostSlot(store, day, token))) {
     return { status: 'busy', postId: await getPostId(store, day), title: route.title };
@@ -21,6 +24,7 @@ export async function createDailyPost(
   try {
     const post = await reddit.submitCustomPost({ title: route.title });
     await setPostId(store, day, post.id);
+    await pinDay(store, day, post.id);
     try {
       await scorecardThread(store, day, post.id, route);
     } catch (e) {
@@ -69,4 +73,24 @@ export async function scorecardThread(store: Store, day: string, postId: string,
     }
   }
   return (won ?? c.id) as `t1_${string}`;
+}
+
+/**
+ * Today's post is pinned to the top of the subreddit and yesterday's comes down, so anyone who
+ * opens the subreddit (or follows an old link to it) lands on a live daily run. Best effort.
+ */
+export async function pinDay(store: Store, day: string, postId: string): Promise<void> {
+  try {
+    const prev = await getPostId(store, addDays(day, -1));
+    if (prev?.startsWith('t3_') && prev !== postId) {
+      await (await reddit.getPostById(prev as `t3_${string}`)).unsticky();
+    }
+  } catch (e) {
+    console.error(`unpinning ${addDays(day, -1)} failed: ${e}`);
+  }
+  try {
+    await (await reddit.getPostById(postId as `t3_${string}`)).sticky(1);
+  } catch (e) {
+    console.error(`pinning ${day} failed: ${e}`);
+  }
 }

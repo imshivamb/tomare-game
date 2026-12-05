@@ -210,6 +210,18 @@ api.post('/share', async (c) => {
   }
 });
 
+/** JOIN: subscribe the player to this subreddit (from the run card), so tomorrow's train finds them. */
+api.post('/join', async (c) => {
+  if (!context.userId) return c.json<{ joined: boolean }>({ joined: false }, 401);
+  try {
+    await reddit.subscribeToCurrentSubreddit();
+    return c.json<{ joined: boolean }>({ joined: true });
+  } catch (e) {
+    console.error(`join failed: ${e}`);
+    return c.json<{ joined: boolean }>({ joined: false }, 500);
+  }
+});
+
 /** Today's top 10 and your rank (an old post shows its own day's board). */
 api.get('/leaderboard', async (c) => {
   const day = await postDay(utcDay(new Date()));

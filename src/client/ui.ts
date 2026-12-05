@@ -51,6 +51,10 @@ type Handlers = {
   /** The "?" button: open the how-to-play card. */
   onHelp: () => void;
   onLeaderboard: () => void;
+  /** The run card's JOIN: subscribe to the subreddit; resolves true when joined. */
+  onJoin: () => Promise<boolean>;
+  /** The subreddit's name for the JOIN button, or null to leave the button out. */
+  joinName: () => string | null;
   onMuteToggle: () => boolean;
   /** First touch anywhere (unlock audio). */
   onFirstInput: () => void;
@@ -422,6 +426,10 @@ export class Hud {
     const ghost = el('div', 'lever-handle lever-ghost', this.leverHint);
     for (let i = 0; i < 3; i++) el('i', '', ghost);
     ghost.append(pixelHand());
+    // The few words that say what the hand means, beside it.
+    const say = el('div', 'lever-say', this.leverHint);
+    el('div', '', say, 'DRAG DOWN');
+    el('div', '', say, 'TO BRAKE');
     this.lever.addEventListener('pointerdown', (e) => {
       this.firstInput();
       this.dragging = e.pointerId;
@@ -932,9 +940,15 @@ export class Hud {
     const totalRow = el('div', 'run-total-row', card);
     const total = el('div', 'run-total', totalRow);
     const grade = el('div', `grade grade-${a.grade.toLowerCase()} hidden`, totalRow, a.grade);
-    el('div', 'card-small', card, `PEAK MULTIPLIER ×${a.peakMult}`);
+    // The maths behind the total, folded away: one tap opens it.
+    const toggle = el('button', 'details-toggle', card, `HOW IT ADDS UP (PEAK ×${a.peakMult}) \u25B8`);
+    const details = el('div', 'score-details hidden', card);
     a.run.perStop.forEach((p, i) => {
-      el('div', 'card-small', card, `STOP ${i + 1}  ${p.points} ×${p.mult} = ${p.total}`);
+      el('div', 'card-small', details, `STOP ${i + 1}  ${p.points} ×${p.mult} = ${p.total}`);
+    });
+    toggle.addEventListener('click', () => {
+      const open = details.classList.toggle('hidden') === false;
+      toggle.textContent = `HOW IT ADDS UP (PEAK ×${a.peakMult}) ${open ? '\u25BE' : '\u25B8'}`;
     });
     this.countUp(total, a.run.total, 1200, (v) => String(Math.round(v)));
     // The grade stamp lands last, after the squares, the count and the lines.
@@ -964,7 +978,22 @@ export class Hud {
       const label = race.rival ? `RACE u/${race.rival} AT ${name} \u2192` : `RACE YOUR GHOST AT ${name} \u2192`;
       el('button', 'btn-small race-btn', card, label).addEventListener('click', () => this.h.onRaceGhost(race.index));
     }
-    if (a.nextTrain) el('div', 'card-small next-train', card, `NEXT TRAIN IN ${a.nextTrain}`);
+    if (a.nextTrain) {
+      // Tomorrow's train, and the way to be there for it.
+      const row = el('div', 'next-row', card);
+      el('div', 'card-small next-train', row, `NEXT TRAIN IN ${a.nextTrain}`);
+      const sub = this.h.joinName();
+      if (sub) {
+        const join = el('button', 'btn-small join-btn', row, `JOIN r/${sub}`);
+        join.addEventListener('click', () => {
+          join.disabled = true;
+          void this.h.onJoin().then((ok) => {
+            join.textContent = ok ? 'JOINED \u2713' : `JOIN r/${sub}`;
+            join.disabled = ok;
+          });
+        });
+      }
+    }
     el('button', 'btn btn-primary', card, 'PLAY AGAIN').addEventListener('click', () =>
       this.h.onRunAgain(),
     );
@@ -1025,6 +1054,7 @@ export class Hud {
     el('span', '', title, 'Tomare! ');
     el('span', 'intro-ja', title, '止まれ');
     el('div', 'intro-line', card, 'Stop the orange door on the orange mark.');
+    el('div', 'intro-how', card, 'Drag the lever on the right down to brake, then ease off as you arrive.');
 
     const demo = el('div', 'howto-row', card);
     const anim = el('div', 'howto', demo);

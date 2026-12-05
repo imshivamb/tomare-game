@@ -33,7 +33,7 @@ export const journey = {
     ended = true;
     quiet(telemetry.endJourney({ complete: true, game: { win: grade === 'S' || grade === 'A', score: total } }));
   },
-  interaction(action: 'share' | 'race_ghost' | 'leaderboard' | 'stamp_book'): void {
+  interaction(action: 'share' | 'race_ghost' | 'leaderboard' | 'stamp_book' | 'join'): void {
     quiet(telemetry.interaction({ action }));
   },
 };

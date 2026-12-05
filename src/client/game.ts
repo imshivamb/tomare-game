@@ -9,9 +9,9 @@ import { RunState } from './run';
 import { Boot } from './scenes/Boot';
 import { Drive } from './scenes/Drive';
 import { generateRoute } from '../shared/route-gen';
-import { navigateTo, navigateToPost } from '@devvit/web/client';
+import { context, navigateTo, navigateToPost } from '@devvit/web/client';
 import { journey } from './journey';
-import { fetchDaily, fetchLeaderboard, shareToComments } from './daily';
+import { fetchDaily, fetchLeaderboard, joinSubreddit, shareToComments } from './daily';
 import { joinShift } from './shift';
 import {
   LIGHT_CYCLE,
@@ -33,6 +33,8 @@ import { Hud } from './ui';
  * slightly non-integer scale on most phones, which is fine with nearest-neighbour; a whole number
  * is used when one lands within 8%.
  */
+/** Set once the player joined the subreddit from the run card (the button stays away after). */
+const JOINED_KEY = 'tomare.joined.v1';
 const LANDSCAPE_MIN_W = 260;
 const LANDSCAPE_MIN_H = 125;
 const PORTRAIT_VIEW_W = 246;
@@ -111,6 +113,25 @@ async function start(): Promise<void> {
       );
     },
     onHelp: () => drive.openHelp(),
+    joinName: () => {
+      if (localStorage.getItem(JOINED_KEY)) return null;
+      try {
+        return context.subredditName ?? null;
+      } catch {
+        return null;
+      }
+    },
+    onJoin: async () => {
+      journey.interaction('join');
+      const r = await joinSubreddit();
+      if (r?.joined) {
+        localStorage.setItem(JOINED_KEY, '1');
+        hud.toast('JOINED: SEE YOU ON TOMORROW’S TRAIN');
+        return true;
+      }
+      hud.toast('COULD NOT JOIN: TRY AGAIN');
+      return false;
+    },
     onLeaderboard: () => {
       journey.interaction('leaderboard');
       openLeaderboard();

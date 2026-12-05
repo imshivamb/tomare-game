@@ -40,6 +40,11 @@ export function shareToComments(): Promise<ShareResponse | null> {
   return call<ShareResponse>('/api/share', { method: 'POST' });
 }
 
+/** Subscribe the player to this subreddit (the run card's JOIN). */
+export function joinSubreddit(): Promise<{ joined: boolean } | null> {
+  return call<{ joined: boolean }>('/api/join', { method: 'POST' });
+}
+
 export function fetchSplash(): Promise<SplashState | null> {
   return call<SplashState>('/api/splash');
 }

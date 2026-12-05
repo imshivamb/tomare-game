@@ -698,7 +698,7 @@ export class Drive extends Scene {
     const guideLine =
       live && gAlpha > 0
         ? this.guidePredM === null
-          ? `GUIDE ${NOTCH_LABELS[this.lever]} won't stop`
+          ? `GUIDE ${NOTCH_LABELS[this.lever]} won't stop: brake more`
           : `GUIDE ${NOTCH_LABELS[this.lever]} stops ${fmtM(this.guidePredM - this.stop.markM)}`
         : null;
     this.hud.setDrive({

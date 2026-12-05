@@ -64,6 +64,19 @@ body {
   color: var(--ink-500);
 }
 
+.tagline {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+  padding: 0 var(--space-2) var(--space-2);
+  color: var(--ink-700);
+}
+.tagline .date {
+  color: var(--ink-500);
+  white-space: nowrap;
+}
+
 .led {
   margin: 0 var(--space-2) var(--space-2);
   padding: var(--space-2);

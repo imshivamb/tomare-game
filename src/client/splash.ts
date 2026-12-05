@@ -1,7 +1,7 @@
 import { navigateToPost, requestExpandedMode } from '@devvit/web/client';
 import type { SplashState } from '../shared/daily';
 import { BONUS_NAME } from '../shared/rules';
-import { generateRoute, type DailyRoute } from '../shared/route-gen';
+import { generateRoute, weekday, type DailyRoute } from '../shared/route-gen';
 import { applyCssTokens } from '../shared/theme';
 import { requestIntro, requestLeaderboard } from './hints';
 import { followShift } from './shift';
@@ -25,8 +25,18 @@ $('lb-button')?.addEventListener('click', (e) => {
   requestExpandedMode(e, 'game');
 });
 
+const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+/** "SAT 5 DEC" for a YYYY-MM-DD day (the route's UTC day). */
+function fmtDay(day: string): string {
+  const [, m, d] = day.split('-').map(Number);
+  return `${DAYS[weekday(day)] ?? ''} ${d ?? ''} ${MONTHS[(m ?? 1) - 1] ?? ''}`;
+}
+
 function showRoute(r: DailyRoute): void {
   text('day', `#${r.number}`);
+  text('date', fmtDay(r.day));
   const first = r.stops[0];
   const last = r.stops[r.stops.length - 1];
   text('route', first && last ? `${first.name.toUpperCase()} → ${last.name.toUpperCase()}` : 'YAMANOTE');

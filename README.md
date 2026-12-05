@@ -49,7 +49,8 @@ Your run total is graded **S / A / B / C**.
 - **One daily run per day.** Every stop of today's run counts once, in order. If you leave
   halfway, reopening the post resumes at your next stop. After that it's unlimited practice:
   retry any stop and chase your best.
-- **A new post every day**, made automatically at midnight UTC with a seeded route that's the
+- **A new post every day**, pinned to the top of the subreddit (yesterday's comes down), made
+  automatically at midnight UTC with a seeded route that's the
   same for everyone. The day of the week sets the service:
   - **Weekdays** lean towards rush hour.
   - **Saturday** runs a rapid that stops at every other station, with express entries.
@@ -59,6 +60,8 @@ Your run total is graded **S / A / B / C**.
   Tokyo → Ueno via Akihabara, Harajuku → Ikebukuro, a night run, and more.
 - **Eki stamps:** every station has its own original stamp, collected in ink, silver and gold
   in your stamp book. Stamps can only be earned on the daily run.
+- **Next step at the end:** the run card shows when the next train leaves and a JOIN button for
+  the subreddit, so tomorrow's run turns up in your feed.
 - **Streaks**, with one rest-day pass per week, so missing a single day doesn't reset you.
 
 ## Community: one railway, many drivers

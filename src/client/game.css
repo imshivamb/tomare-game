@@ -407,6 +407,18 @@ button {
     top: 0;
   }
 }
+/* "DRAG DOWN / TO BRAKE": left of the hand, on a dark LED chip so it reads over any scene. */
+.lever-say {
+  position: absolute;
+  top: var(--space-1);
+  right: calc(100% + 92px);
+  padding: var(--space-1) var(--space-2);
+  background: var(--hud-900);
+  color: var(--led-amber);
+  line-height: 20px;
+  text-align: right;
+  white-space: nowrap;
+}
 .pixel-hand {
   position: absolute;
   left: -84px; /* outside the lever, clear of its notch labels */
@@ -1272,11 +1284,18 @@ button {
   line-height: 56px;
 }
 .intro-ja {
+  display: inline-block; /* on a narrow phone it moves down whole, never split */
+  white-space: nowrap;
   color: var(--stamp-red);
 }
 .intro-line {
   margin-top: var(--space-2);
   font-size: var(--fs-16);
+  line-height: 24px;
+}
+.intro-how {
+  margin-bottom: var(--space-2);
+  color: var(--ink-700);
   line-height: 24px;
 }
 /* The mini scene: 1 art px = 1 CSS px (whole-number scale). The lead car is 160 px; the mark
@@ -1662,6 +1681,30 @@ button {
 .next-train {
   margin-top: var(--space-2);
   text-align: center;
+}
+/* Tomorrow's train with the JOIN button beside it (stacked when narrow). */
+.next-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-2);
+}
+.next-row .next-train {
+  margin-top: 0;
+}
+/* "How it adds up": the per-stop maths, folded until tapped. */
+.details-toggle {
+  display: block;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--ink-500);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 /* The intro board's neighbours, as on a platform sign: under a line band, behind left, ahead right. */
