@@ -33,6 +33,7 @@ import type { RunState } from '../run';
 import { boardNeighbours, station } from '../../shared/stations';
 import { fmtCm, fmtS, nearMissText, type Hud } from '../ui';
 import { Confetti, Crew, Rain, Sparks, Straps } from './fx';
+import { journey } from '../journey';
 
 /** Presentation tuning (never affects the sim or the score). */
 const CAM = {
@@ -157,6 +158,7 @@ export class Drive extends Scene {
     if ((this.phase !== 'drive' && this.phase !== 'board') || n === this.lever) return;
     this.lever = n;
     this.guideDirty = true;
+    if (n > 0 && this.mode === 'daily') journey.start();
     if (n > 0 && !hintSeen('lever')) {
       markHintSeen('lever');
       this.hud.showLeverHint(false);
@@ -997,6 +999,12 @@ export class Drive extends Scene {
     const show = (resp: SubmitResponse | null) => {
       if (id !== this.attemptId) return; // retried meanwhile
       if (resp) this.run.applySubmit(index, resp);
+      if (resp?.counted) {
+        journey.stop(index + 1, this.run.count, resp.score.tier);
+        if (resp.leaderboardTotal !== null) {
+          journey.end(resp.leaderboardTotal, runGrade(resp.leaderboardTotal, this.run.count));
+        }
+      }
       if (resp?.rank?.changed) {
         this.hud.toast(`PROMOTED: ${resp.rank.rank.toUpperCase()}`);
         this.sfx.newBest();

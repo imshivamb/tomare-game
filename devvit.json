@@ -26,7 +26,8 @@
         "SUBMIT_COMMENT"
       ]
     },
-    "realtime": true
+    "realtime": true,
+    "journeys": true
   },
   "menu": {
     "items": [

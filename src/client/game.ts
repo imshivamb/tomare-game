@@ -10,6 +10,7 @@ import { Boot } from './scenes/Boot';
 import { Drive } from './scenes/Drive';
 import { generateRoute } from '../shared/route-gen';
 import { navigateTo, navigateToPost } from '@devvit/web/client';
+import { journey } from './journey';
 import { fetchDaily, fetchLeaderboard, shareToComments } from './daily';
 import { joinShift } from './shift';
 import {
@@ -68,6 +69,7 @@ async function start(): Promise<void> {
     onShowRun: () => drive.showRunResult(),
     onRunAgain: () => drive.runAgain(),
     onShare: () => {
+      journey.interaction('share');
       const copyCard = () => {
         const text = scorecard(`Yamanote #${run.route?.number ?? ''}`, run.results, run.total().total);
         void copy(text).then((ok) => hud.toast(ok ? 'SCORECARD COPIED' : 'COPY FAILED'));
@@ -84,7 +86,10 @@ async function start(): Promise<void> {
     },
     onRivalCycle: () => drive.cycleRival(),
     onPracticeStop: (i) => drive.practiceStop(i),
-    onRaceGhost: (i) => drive.raceGhost(i),
+    onRaceGhost: (i) => {
+      journey.interaction('race_ghost');
+      drive.raceGhost(i);
+    },
     onOpenComment: (url) => {
       if (/^https:\/\/(www\.)?reddit\.com\//.test(url)) navigateTo(url);
     },
@@ -93,7 +98,8 @@ async function start(): Promise<void> {
       if (id && id.startsWith('t3_')) navigateToPost(id as `t3_${string}`);
       else hud.toast('TODAY’S POST IS ON ITS WAY');
     },
-    onStampBook: () =>
+    onStampBook: () => {
+      journey.interaction('stamp_book');
       hud.showStampBook(
         'YAMANOTE',
         YAMANOTE.map((d) => ({
@@ -102,9 +108,13 @@ async function start(): Promise<void> {
           url: stampUrl(d.id) ?? '',
           stamp: run.stamps.stamps[d.id],
         })),
-      ),
+      );
+    },
     onHelp: () => drive.openHelp(),
-    onLeaderboard: () => openLeaderboard(),
+    onLeaderboard: () => {
+      journey.interaction('leaderboard');
+      openLeaderboard();
+    },
     onLightCycle: () => {
       const i = LIGHT_CYCLE.indexOf(lightOverride());
       const next = LIGHT_CYCLE[(i + 1) % LIGHT_CYCLE.length] ?? 'auto';
@@ -136,6 +146,7 @@ async function start(): Promise<void> {
   run.setRoute(run.daily?.route ?? generateRoute(new Date().toISOString().slice(0, 10)));
   if (run.daily) run.mergeBests(run.daily.bests);
   const resumedAt = run.resume();
+  journey.appReady(); // loaded and playable (Devvit Journeys startup time)
   hud.showDeparted(!!run.daily?.departed);
   // Drivers on shift now: today's post only (an old post is practice on a past day).
   if (run.daily && !run.daily.departed) joinShift((n) => hud.setOnShift(n));

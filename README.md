@@ -79,6 +79,9 @@ Your run total is graded **S / A / B / C**.
 - **Shift report:** at midnight the app comments on yesterday's post with the day's highlights:
   on-time %, best driver, most golds and the longest overrun.
 - **On shift now:** the splash shows live how many drivers have today's run open.
+- **Devvit Journeys:** the daily run reports start (on your first brake), progress after each
+  counted stop and completion, so Reddit's Games tab can show today's game as started or done
+  and your streak there. Practice runs aren't reported.
 
 ## For moderators
 

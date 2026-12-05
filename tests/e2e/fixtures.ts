@@ -62,7 +62,15 @@ export function withStations(d: DailyState, stations: { id: string; name: string
  * Opens the game with GET /api/daily answered by `daily` and every other /api call failing (the
  * game treats that as offline for that call). First-run hints are marked seen.
  */
-export async function openGame(page: Page, daily: DailyState, query = 'test', live = false): Promise<void> {
+export type JourneyCall = { path: string; body: Record<string, unknown> };
+
+export async function openGame(
+  page: Page,
+  daily: DailyState,
+  query = 'test',
+  live = false,
+  journeyCalls?: JourneyCall[],
+): Promise<void> {
   await page.addInitScript(() =>
     localStorage.setItem('tomare.hints.v1', JSON.stringify({ intro: true, lever: true, mark: true })),
   );
@@ -71,6 +79,15 @@ export async function openGame(page: Page, daily: DailyState, query = 'test', li
   await page.route('**/api/**', async (r) => {
     const url = r.request().url();
     if (url.endsWith('/api/daily')) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(daily) });
+    // Devvit Journeys: record each call and answer like Reddit does for an unpublished build.
+    const j = /\/api\/telemetry\/journey\/([\w-]+)$/.exec(url);
+    if (j && journeyCalls) {
+      const body = (r.request().postDataJSON() ?? {}) as Record<string, unknown>;
+      journeyCalls.push({ path: j[1] ?? '', body });
+      const receipt = { status: 'JOURNEY_RECEIPT_DENIED_NOT_ALLOWLISTED', message: 'not allowlisted' };
+      const res = j[1] === 'start' ? { journeyId: 'journey_test_1', receipt } : { receipt };
+      return r.fulfill({ contentType: 'application/json', body: JSON.stringify(res) });
+    }
     if (live && url.endsWith('/api/daily/stop')) {
       const b = r.request().postDataJSON() as { index: number; log: unknown };
       await store.set(`route:${daily.day}`, JSON.stringify(daily.route));
