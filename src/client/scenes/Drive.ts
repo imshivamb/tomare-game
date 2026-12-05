@@ -218,7 +218,7 @@ export class Drive extends Scene {
         streak: streak ?? (this.run.daily ? { ...this.run.daily.streak, milestone: null } : null),
         rail: this.run.railResult ?? (this.run.daily && !this.run.daily.departed ? this.run.daily.rail : null),
         rank: this.run.rankResult ?? (this.run.daily?.rank ? { ...this.run.daily.rank, changed: false } : null),
-        shareLabel: this.run.canShare ? 'SHARE TO COMMENTS' : 'COPY SCORECARD',
+        shareLabel: this.run.canShare ? 'SHARE SCORECARD' : 'COPY SCORECARD',
         nudge: this.run.firstTimer,
       },
       stops: this.run.results.map((score, i) => ({ stop: this.run.stop(i), score })),

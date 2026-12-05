@@ -214,7 +214,7 @@ const shiftText = (n: number) => `ON SHIFT NOW ${n} ${n === 1 ? 'DRIVER' : 'DRIV
 export function railRows(parent: HTMLElement, r: RailStats): void {
   const led = el('div', 'rail', parent);
   el('div', `led-row led-amber on-shift-row${onShiftNow === null ? ' hidden' : ''}`, led, onShiftNow === null ? '' : shiftText(onShiftNow));
-  el('div', 'led-row', led, `TODAY ${r.drivers} DRIVERS · ON TIME ${r.onTimePct ?? '--'}% · ${r.perfects} PERFECT`);
+  el('div', 'led-row', led, `TODAY ${r.drivers} ${r.drivers === 1 ? 'DRIVER' : 'DRIVERS'} · ON TIME ${r.onTimePct ?? '--'}% · ${r.perfects} PERFECT`);
   if (r.today) el('div', 'led-row led-amber', led, `RUNNING TODAY: ${BONUS_NAME[r.today]}`);
   el(
     'div',
@@ -885,7 +885,7 @@ export class Hud {
       const line = el('div', st.milestone ? 'streak streak-milestone' : 'streak', card);
       el('span', 'streak-days', line, `${st.current}-DAY STREAK`);
       if (st.milestone) el('span', 'streak-cheer', line, st.milestone >= 30 ? ' A WHOLE MONTH!' : ' KEEP IT GOING!');
-      el('div', 'card-small', card, `Best ${st.best} days · rest-day pass ${st.passAvailable ? 'ready' : 'used this week'}`);
+      el('div', 'card-small', card, `Best ${st.best} ${st.best === 1 ? 'day' : 'days'} · rest-day pass ${st.passAvailable ? 'ready' : 'used this week'}`);
     }
     const rk = dl.rank;
     if (rk) {

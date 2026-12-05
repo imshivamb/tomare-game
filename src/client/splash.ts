@@ -90,7 +90,7 @@ async function load(): Promise<void> {
       text('rail-shift', `ON SHIFT NOW ${n} ${n === 1 ? 'DRIVER' : 'DRIVERS'}`);
     });
   }
-  text('rail-today', `TODAY ${r.drivers} DRIVERS · ON TIME ${r.onTimePct ?? '--'}% · ${r.perfects} PERFECT`);
+  text('rail-today', `TODAY ${r.drivers} ${r.drivers === 1 ? 'DRIVER' : 'DRIVERS'} · ON TIME ${r.onTimePct ?? '--'}% · ${r.perfects} PERFECT`);
   if (r.today) {
     $('rail-bonus')?.classList.remove('hidden');
     text('rail-bonus', `RUNNING TODAY: ${BONUS_NAME[r.today]}`);
