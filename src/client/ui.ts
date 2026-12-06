@@ -590,6 +590,7 @@ export class Hud {
     bonusStop = false,
     neighbours: { back: Station; ahead: Station } | null = null,
   ): void {
+    this.hideBoot();
     this.setStation(stop);
     const b = this.board;
     b.replaceChildren();
@@ -1046,7 +1047,13 @@ export class Hud {
    * How to play: a paper card over the dimmed scene with two lines, a looping mini train that
    * slides to a stop with its orange door on the orange mark, and one big button.
    */
+  /** Take away the loading screen (the run is ready). */
+  private hideBoot(): void {
+    document.querySelector('.boot-cover')?.remove();
+  }
+
   showIntro(button: string, onStart: () => void): void {
+    this.hideBoot();
     this.hideIntro();
     const wrap = el('div', 'intro', document.getElementById('app') ?? document.body);
     const card = el('div', 'card intro-card', wrap);
@@ -1101,6 +1108,7 @@ export class Hud {
 
   /** Today's top 10 and your rank, over everything else. null = loading. */
   showLeaderboard(lb: Leaderboard | null | 'offline'): void {
+    this.hideBoot();
     this.closeLeaderboard();
     const wrap = el('div', 'book lb', document.getElementById('app') ?? document.body);
     this.lb = wrap;

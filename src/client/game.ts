@@ -59,6 +59,13 @@ async function start(): Promise<void> {
   const container = document.getElementById('game-container');
   if (!app || !container) return;
   applyCssTokens(document.documentElement);
+  // A loading screen over everything until today's run is ready (the station board or the
+  // first-time intro takes it away), so the HUD never shows a placeholder route.
+  const boot = document.createElement('div');
+  boot.className = 'boot-cover';
+  boot.innerHTML = '<div class="boot-logo">Tomare! <span class="boot-ja">止まれ</span></div><div class="boot-line">LOADING TODAY’S TRAIN…</div>';
+  document.body.append(boot);
+  window.setTimeout(() => boot.remove(), 15000); // never stuck behind it
 
   const sound = new Sound();
   const run = new RunState(loadProgress(), saveProgress);
